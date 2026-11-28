@@ -1,0 +1,29 @@
+# Real, header-level clickjacking defense for the Netlify mirror of this
+# site (boisterous-unicorn-f91b6b.netlify.app) -- this project's canonical
+# URL is GitHub Pages (antd-cr7.github.io), which cannot set custom
+# response headers on its own *.github.io domain at all (confirmed live:
+# no X-Frame-Options/CSP header of any kind, and no way to add one short
+# of migrating hosting or owning a custom domain). Netlify already
+# auto-deploys this same site and supports this natively, so this is a
+# real fix here, not the client-side JS fallback in shared.js that's the
+# best GitHub Pages itself can do.
+#
+# Only CSP's frame-ancestors is set, not the legacy X-Frame-Options
+# header: it's supported by every current browser and enforced ahead of
+# X-Frame-Options when both are present -- but X-Frame-Options has no
+# "allow everyone" value, and Netlify only overrides a header for a more
+# specific path when that same header is redeclared there. Setting
+# X-Frame-Options: DENY globally would still apply to embed.html (its
+# rule below only redeclares Content-Security-Policy), silently breaking
+# the one page that exists specifically to be framed on other sites.
+# CSP alone avoids that trap entirely.
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors 'none'"
+
+[[headers]]
+  for = "/embed.html"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors *"
