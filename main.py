@@ -88,6 +88,21 @@ def _rate_limit_per_min() -> int:
         return 120
 
 
+# /api/v1/ask calls a funded, pay-per-token external API (Anthropic) --
+# unlike every other endpoint here, each request costs real money, not
+# just CPU/DB time. It used to share the generic 120/min limit above with
+# every read-only endpoint, which is not a cost control at all: 120
+# Anthropic calls/minute, sustained, is a real bill. This is its own,
+# much stricter bucket (reusing the same sweep machinery via a prefixed
+# key), separately configurable so it can be tightened further without
+# touching the general API's rate limit.
+def _ask_rate_limit_per_min() -> int:
+    try:
+        return int(os.environ.get("NPE_ASK_RATE_LIMIT_PER_MIN", "5") or 0)
+    except ValueError:
+        return 5
+
+
 # CSV upload endpoints (validate/ingest) call `await file.read()` with no
 # size cap. Starlette's multipart form parser buffers the *entire* body
 # into the UploadFile (spooling to disk past its internal threshold)
@@ -118,6 +133,25 @@ async def gate(request: Request, call_next):
             if count > limit:
                 return JSONResponse(status_code=429,
                                     content={"detail": "Rate limit exceeded. Please slow down and retry shortly."})
+        if path == "/api/v1/ask":
+            ask_limit = _ask_rate_limit_per_min()
+            if ask_limit > 0:
+                ip = request.client.host if request.client else "?"
+                ask_key = ("ask", ip)
+                now = time.time()
+                with _rate_lock:
+                    _sweep_rate_state(now)
+                    window_start, count = _rate_state.get(ask_key, (now, 0))
+                    if now - window_start >= 60:
+                        window_start, count = now, 0
+                    count += 1
+                    _rate_state[ask_key] = (window_start, count)
+                if count > ask_limit:
+                    return JSONResponse(
+                        status_code=429,
+                        content={"detail": f"/api/v1/ask is limited to {ask_limit} requests/min "
+                                            f"(it calls a paid external API) -- please slow down."},
+                    )
         keys = _allowed_keys()
         if keys and request.headers.get("x-api-key") not in keys:
             return JSONResponse(status_code=401,
@@ -533,56 +567,66 @@ INDICATORS = {
     # CBN Monthly Average Exchange Rates of the Naira (frozen source,
     # Jan 2004 - Apr 2021). cbn_usd_bdc_rate is the parallel/black-market
     # rate, not captured anywhere else on the platform.
-    "cbn_usd_wdas_rate": {"name": "USD Rate (Official/WDAS, Monthly Avg)", "unit": "NGN", "source": "CBN", "frequency": "monthly", "period_months": 1},
-    "cbn_usd_ifem_rate": {"name": "USD Rate (Interbank/IFEM, Monthly Avg)", "unit": "NGN", "source": "CBN", "frequency": "monthly", "period_months": 1},
-    "cbn_usd_bdc_rate": {"name": "USD Rate (Bureau-de-Change/Parallel Market, Monthly Avg)", "unit": "NGN", "source": "CBN", "frequency": "monthly", "period_months": 1},
-    "cbn_gbp_monthly_avg": {"name": "GBP Rate (Monthly Avg)", "unit": "NGN", "source": "CBN", "frequency": "monthly", "period_months": 1},
-    "cbn_eur_monthly_avg": {"name": "EUR Rate (Monthly Avg)", "unit": "NGN", "source": "CBN", "frequency": "monthly", "period_months": 1},
-    "cbn_cfa_monthly_avg": {"name": "CFA Rate (Monthly Avg)", "unit": "NGN", "source": "CBN", "frequency": "monthly", "period_months": 1},
+    #
+    # Units for this group and the per-currency buying/central/selling
+    # rates below were all plain "NGN" -- ambiguous (a raw amount, or a
+    # rate?) and, concretely, not what shared.js's npeFormat() was
+    # already written to expect: its unit regex specifically matches
+    # "per <3-letter code>" / "naira per" (project/frontend/shared.js,
+    # the exchange_rate/nfem_* indicators already used this), so these
+    # were silently falling through to a generic fallback branch instead
+    # of the one actually written for them. Fixed to "Naira per <CODE>"
+    # to match that existing convention and that existing regex.
+    "cbn_usd_wdas_rate": {"name": "USD Rate (Official/WDAS, Monthly Avg)", "unit": "Naira per USD", "source": "CBN", "frequency": "monthly", "period_months": 1},
+    "cbn_usd_ifem_rate": {"name": "USD Rate (Interbank/IFEM, Monthly Avg)", "unit": "Naira per USD", "source": "CBN", "frequency": "monthly", "period_months": 1},
+    "cbn_usd_bdc_rate": {"name": "USD Rate (Bureau-de-Change/Parallel Market, Monthly Avg)", "unit": "Naira per USD", "source": "CBN", "frequency": "monthly", "period_months": 1},
+    "cbn_gbp_monthly_avg": {"name": "GBP Rate (Monthly Avg)", "unit": "Naira per GBP", "source": "CBN", "frequency": "monthly", "period_months": 1},
+    "cbn_eur_monthly_avg": {"name": "EUR Rate (Monthly Avg)", "unit": "Naira per EUR", "source": "CBN", "frequency": "monthly", "period_months": 1},
+    "cbn_cfa_monthly_avg": {"name": "CFA Rate (Monthly Avg)", "unit": "Naira per CFA", "source": "CBN", "frequency": "monthly", "period_months": 1},
     # Multicurrency cross rates (CBN GetAllExchangeRates). These 33 ids already
     # existed in the live `indicators` table and had observation data from the
     # original one-time ETL, but had no INDICATORS entry here -- meaning
     # /api/v1/analytics/usd_buying 404'd as "Unknown indicator" even though the
     # data existed. dkk_* and jpy_* (Danish Krone, Yen) are genuinely new.
-    "aed_buying": {"name": "UAE DIRHAM Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "aed_central": {"name": "UAE DIRHAM Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "aed_selling": {"name": "UAE DIRHAM Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "cfa_buying": {"name": "CFA Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "cfa_central": {"name": "CFA Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "cfa_selling": {"name": "CFA Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "chf_buying": {"name": "SWISS FRANC Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "chf_central": {"name": "SWISS FRANC Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "chf_selling": {"name": "SWISS FRANC Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "cny_buying": {"name": "YUAN/RENMINBI Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "cny_central": {"name": "YUAN/RENMINBI Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "cny_selling": {"name": "YUAN/RENMINBI Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "dkk_buying": {"name": "DANISH KRONA Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "dkk_central": {"name": "DANISH KRONA Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "dkk_selling": {"name": "DANISH KRONA Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "eur_buying": {"name": "EURO Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "eur_central": {"name": "EURO Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "eur_selling": {"name": "EURO Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "gbp_buying": {"name": "POUNDS STERLING Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "gbp_central": {"name": "POUNDS STERLING Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "gbp_selling": {"name": "POUNDS STERLING Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "jpy_buying": {"name": "YEN Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "jpy_central": {"name": "YEN Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "jpy_selling": {"name": "YEN Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "sar_buying": {"name": "RIYAL Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "sar_central": {"name": "RIYAL Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "sar_selling": {"name": "RIYAL Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "sdr_buying": {"name": "SDR Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "sdr_central": {"name": "SDR Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "sdr_selling": {"name": "SDR Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "usd_buying": {"name": "US DOLLAR Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "usd_central": {"name": "US DOLLAR Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "usd_selling": {"name": "US DOLLAR Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "waua_buying": {"name": "WAUA Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "waua_central": {"name": "WAUA Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "waua_selling": {"name": "WAUA Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "zar_buying": {"name": "SOUTH AFRICAN RAND Buying Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "zar_central": {"name": "SOUTH AFRICAN RAND Central Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
-    "zar_selling": {"name": "SOUTH AFRICAN RAND Selling Rate", "unit": "NGN", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "aed_buying": {"name": "UAE DIRHAM Buying Rate", "unit": "Naira per AED", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "aed_central": {"name": "UAE DIRHAM Central Rate", "unit": "Naira per AED", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "aed_selling": {"name": "UAE DIRHAM Selling Rate", "unit": "Naira per AED", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "cfa_buying": {"name": "CFA Buying Rate", "unit": "Naira per CFA", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "cfa_central": {"name": "CFA Central Rate", "unit": "Naira per CFA", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "cfa_selling": {"name": "CFA Selling Rate", "unit": "Naira per CFA", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "chf_buying": {"name": "SWISS FRANC Buying Rate", "unit": "Naira per CHF", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "chf_central": {"name": "SWISS FRANC Central Rate", "unit": "Naira per CHF", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "chf_selling": {"name": "SWISS FRANC Selling Rate", "unit": "Naira per CHF", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "cny_buying": {"name": "YUAN/RENMINBI Buying Rate", "unit": "Naira per CNY", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "cny_central": {"name": "YUAN/RENMINBI Central Rate", "unit": "Naira per CNY", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "cny_selling": {"name": "YUAN/RENMINBI Selling Rate", "unit": "Naira per CNY", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "dkk_buying": {"name": "DANISH KRONA Buying Rate", "unit": "Naira per DKK", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "dkk_central": {"name": "DANISH KRONA Central Rate", "unit": "Naira per DKK", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "dkk_selling": {"name": "DANISH KRONA Selling Rate", "unit": "Naira per DKK", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "eur_buying": {"name": "EURO Buying Rate", "unit": "Naira per EUR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "eur_central": {"name": "EURO Central Rate", "unit": "Naira per EUR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "eur_selling": {"name": "EURO Selling Rate", "unit": "Naira per EUR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "gbp_buying": {"name": "POUNDS STERLING Buying Rate", "unit": "Naira per GBP", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "gbp_central": {"name": "POUNDS STERLING Central Rate", "unit": "Naira per GBP", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "gbp_selling": {"name": "POUNDS STERLING Selling Rate", "unit": "Naira per GBP", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "jpy_buying": {"name": "YEN Buying Rate", "unit": "Naira per JPY", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "jpy_central": {"name": "YEN Central Rate", "unit": "Naira per JPY", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "jpy_selling": {"name": "YEN Selling Rate", "unit": "Naira per JPY", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "sar_buying": {"name": "RIYAL Buying Rate", "unit": "Naira per SAR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "sar_central": {"name": "RIYAL Central Rate", "unit": "Naira per SAR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "sar_selling": {"name": "RIYAL Selling Rate", "unit": "Naira per SAR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "sdr_buying": {"name": "SDR Buying Rate", "unit": "Naira per SDR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "sdr_central": {"name": "SDR Central Rate", "unit": "Naira per SDR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "sdr_selling": {"name": "SDR Selling Rate", "unit": "Naira per SDR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "usd_buying": {"name": "US DOLLAR Buying Rate", "unit": "Naira per USD", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "usd_central": {"name": "US DOLLAR Central Rate", "unit": "Naira per USD", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "usd_selling": {"name": "US DOLLAR Selling Rate", "unit": "Naira per USD", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "waua_buying": {"name": "WAUA Buying Rate", "unit": "Naira per WAUA", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "waua_central": {"name": "WAUA Central Rate", "unit": "Naira per WAUA", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "waua_selling": {"name": "WAUA Selling Rate", "unit": "Naira per WAUA", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "zar_buying": {"name": "SOUTH AFRICAN RAND Buying Rate", "unit": "Naira per ZAR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "zar_central": {"name": "SOUTH AFRICAN RAND Central Rate", "unit": "Naira per ZAR", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "zar_selling": {"name": "SOUTH AFRICAN RAND Selling Rate", "unit": "Naira per ZAR", "source": "CBN", "frequency": "daily", "period_months": 1},
     # NBS state-level CPI (pilot). Table-5 of NBS's monthly CPI Excel
     # reports -- 37 states (36 + FCT), Food and All-Items index each.
     # Not retroactively rebased: values jump discontinuously at NBS's
@@ -1267,7 +1311,7 @@ def get_multicurrency(request: Request, currency: Optional[str] = Query(default=
 @app.get("/api/v1/gdp-sectors")
 def get_gdp_sectors(request: Request, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
     sectors = ["gdp_agriculture", "gdp_industry", "gdp_services", "gdp_manufacturing", "gdp_telecommunicationsAndInformationServices", "gdp_construction", "gdp_trade"]
-    return {"data": {s: fetch(s, start, end) for s in sectors}, "unit": "Naira Billions constant prices", "source": "NBS GDP Report",
+    return {"data": {s: fetch(s, start, end) for s in sectors}, "unit": "Naira Billions, constant prices", "source": "NBS GDP Report",
             "_links": hypermedia(request, "/api/v1/gdp-sectors", related=["gdp", "coverage"])}
 
 
@@ -1514,6 +1558,17 @@ def ask_the_data(request: Request, body: AskRequest):
     if not ai_assistant.key_configured():
         raise HTTPException(status_code=503, detail="AI assistant not configured (set ANTHROPIC_API_KEY).")
 
+    # Same question asked twice within the cache window gets the same
+    # answer without a second paid Anthropic call -- the underlying data
+    # context is itself only refreshed on this same TTL (see fetch()'s
+    # _cache_get/_cache_put), so there's nothing more current to buy by
+    # re-asking. Normalized (casefold + collapsed whitespace) so trivial
+    # variations ("Inflation?" vs "inflation ?") still hit.
+    cache_key = ("ask", " ".join(body.question.casefold().split()))
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     ids = ai_assistant.match_indicators(body.question, INDICATORS)
     if not ids:
         ids = [i for i in ("inflation", "exchange_rate", "gdp", "fx_reserves", "interest_rate")
@@ -1540,7 +1595,7 @@ def ask_the_data(request: Request, body: AskRequest):
     except Exception as exc:  # network / API error
         raise HTTPException(status_code=502, detail=f"AI request failed: {exc}")
 
-    return {
+    response = {
         "question": body.question,
         "answer": result["text"],
         "model": result.get("model"),
@@ -1548,6 +1603,8 @@ def ask_the_data(request: Request, body: AskRequest):
         "disclaimer": "Generated from the figures shown in data_used. Correlation is not causation. Not financial advice.",
         "_links": hypermedia(request, "/api/v1/ask", related=["analytics", "coverage"]),
     }
+    _cache_put(cache_key, response)
+    return response
 
 
 @app.get("/api/v1/coverage")
