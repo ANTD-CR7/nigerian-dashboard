@@ -1906,6 +1906,51 @@ def test_rate_limit_returns_429(monkeypatch):
     assert codes[0] != 429  # first few allowed
 
 
+def test_ask_has_its_own_much_stricter_rate_limit(monkeypatch):
+    """/api/v1/ask calls a funded external API -- it must not share the
+    generic 120/min read-only rate limit (that's no cost control at all
+    for a pay-per-call endpoint). Give it a very high general limit but a
+    tiny ask-specific one, and confirm the ask-specific one is what
+    actually trips."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    monkeypatch.setenv("NPE_ASK_RATE_LIMIT_PER_MIN", "2")
+    client = _client_stubbed(monkeypatch)
+    codes = [client.post("/api/v1/ask", json={"question": f"q{i}?"}).status_code for i in range(5)]
+    assert 429 in codes
+    assert codes[0] == 503  # allowed through to the handler (then 503: no AI key) before the cap trips
+    assert any("ask" in c.json().get("detail", "").lower() for c in
+                [client.post("/api/v1/ask", json={"question": "another one"})])
+
+
+def test_ask_caches_identical_questions_without_a_second_paid_call(monkeypatch):
+    """Same question asked twice within the cache window must not call
+    the paid Anthropic API a second time."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    monkeypatch.setenv("NPE_ASK_RATE_LIMIT_PER_MIN", "1000")
+    main._CACHE.clear()
+    calls = {"n": 0}
+
+    def _fake_call_anthropic(*a, **k):
+        calls["n"] += 1
+        return {"text": "the answer", "model": "claude-sonnet-5", "usage": {}}
+
+    monkeypatch.setattr(main.ai_assistant, "call_anthropic", _fake_call_anthropic)
+    monkeypatch.setattr(main, "analytics_for", lambda *a, **k: {"data_points": 0})
+    client = _client_stubbed(monkeypatch)
+
+    first = client.post("/api/v1/ask", json={"question": "What is inflation?"})
+    second = client.post("/api/v1/ask", json={"question": "  WHAT is   inflation?  "})
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json() == first.json()
+    assert calls["n"] == 1  # second call served from cache, casefold/whitespace differences ignored
+    main._CACHE.clear()
+
+
 def test_sweep_rate_state_prunes_stale_entries(monkeypatch):
     """_rate_state used to only ever grow -- no eviction, no cap. A caller
     claiming a fresh IP every request (the old X-Forwarded-For spoofing
@@ -2305,6 +2350,26 @@ def test_cbn_balance_sheet_indicators_are_in_naira_thousands_not_naira():
                 "cbn_currency_issued", "cbn_govt_deposits", "cbn_bankers_deposits",
                 "cbn_capital_subscribed"):
         assert main.INDICATORS[iid]["unit"] == "Naira Thousands", iid
+
+
+def test_currency_rate_indicators_say_naira_per_code_not_bare_ngn():
+    """These were labelled plain "NGN" -- ambiguous, and not what
+    shared.js's npeFormat() unit regex was already written to expect
+    (it matches "per <3-letter code>"/"naira per", same convention the
+    exchange_rate/nfem_* indicators already used). Fixed to "Naira per
+    <CODE>" so these actually hit the formatting branch written for
+    them instead of a generic fallback."""
+    expected = {
+        "cbn_usd_wdas_rate": "USD", "cbn_usd_ifem_rate": "USD", "cbn_usd_bdc_rate": "USD",
+        "cbn_gbp_monthly_avg": "GBP", "cbn_eur_monthly_avg": "EUR", "cbn_cfa_monthly_avg": "CFA",
+        "aed_buying": "AED", "cfa_central": "CFA", "chf_selling": "CHF", "cny_buying": "CNY",
+        "dkk_central": "DKK", "eur_selling": "EUR", "gbp_buying": "GBP", "jpy_central": "JPY",
+        "sar_selling": "SAR", "sdr_buying": "SDR", "usd_central": "USD", "waua_selling": "WAUA",
+        "zar_buying": "ZAR",
+    }
+    for iid, code in expected.items():
+        assert main.INDICATORS[iid]["unit"] == f"Naira per {code}", iid
+    assert "NGN" != main.INDICATORS["aed_buying"]["unit"]
 
 
 def test_observation_in_rejects_nan():
