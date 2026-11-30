@@ -82,7 +82,7 @@
     <div class="ops-grid">
       <section class="ops-panel" style="grid-column: span 2;"><label for="bf-ids">Indicators</label><select id="bf-ids" multiple size="9"><option>Loading catalogue…</option></select></section>
       <section class="ops-panel"><label for="bf-from">From</label><input id="bf-from" type="date" value="2020-01-01"></section>
-      <section class="ops-panel"><label for="bf-to">To</label><input id="bf-to" type="date" value="2026-12-31"></section>
+      <section class="ops-panel"><label for="bf-to">To</label><input id="bf-to" type="date"></section>
       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="bf-run" type="button">Generate briefing ⟶</button></section>
     </div>
   </div>
@@ -119,8 +119,7 @@
   function fmtD(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
   function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
   function series(id,from,to){
-    return fetch(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&obs_date=gte.'+from+'&obs_date=lte.'+to+'&order=obs_date.asc',{headers:H})
-      .then(function(r){return r.json();})
+    return npeFetchAll(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&obs_date=gte.'+from+'&obs_date=lte.'+to+'&order=obs_date.asc',H)
       .then(function(rows){return rows.map(function(x){return {obs_date:x.obs_date,value:parseFloat(x.value)};});});
   }
   npeCatalogue().then(function(cat){
@@ -151,7 +150,7 @@
     var sel=document.getElementById('bf-ids');
     var ids=Array.prototype.filter.call(sel.options,function(o){return o.selected;}).map(function(o){return o.value;}).slice(0,6);
     if(!ids.length){if(window.npeToast)npeToast('Select at least one indicator (Ctrl/Cmd-click)');return;}
-    var from=document.getElementById('bf-from').value||'1960-01-01', to=document.getElementById('bf-to').value||'2026-12-31';
+    var from=document.getElementById('bf-from').value||'1960-01-01', to=document.getElementById('bf-to').value||npeTodayISO();
     var host=document.getElementById('brief-sections');
     chartsAlive.forEach(function(c){c.destroy();}); chartsAlive=[]; host.innerHTML='';
     document.getElementById('brief-doc').style.display='';

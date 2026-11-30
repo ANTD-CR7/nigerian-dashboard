@@ -1,0 +1,264 @@
+From 9aed802e86ad3fabb99eacab6a4fccd28cb8c5cc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 23:22:05 +0100
+Subject: [PATCH] Fix CBN balance-sheet unit scaling (#79/#111/#135)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The dashboard reads units from the DB `indicators` table, which mislabels
+~29 CBN balance-sheet series as plain "Naira"/"NGN" (no scale) and 5 annual
+series as "NGN Thousands" -- so balance-sheet values rendered 1000x too
+small and annual series at the wrong scale. The API (main.py) already has
+the correct curated units; only the DB metadata and the frontend formatter
+were out of step.
+
+shared.js:
+- npeScale() now scales a verified id set (NPE_NAIRA_THOUSANDS, 27 series,
+  each magnitude-checked against real CBN figures) as the independent
+  backstop, so these render correctly even before the DB metadata is fixed.
+- npeFormat() rewritten to handle non-money units first (so "Naira per USD"
+  stays a rate, oil stays USD), then convert money to base Naira via the id
+  backstop or the unit label and abbreviate adaptively -- fixing the old
+  "Naira Thousands" branch that always forced trillions (so small values no
+  longer collapse to "₦0.00T"). Adds npeUnitMul().
+- embed.html keeps its in-sync copy; updated the same way.
+
+Companion reviewable SQL (NOT auto-applied):
+project/database/corrections/2026-11-30_cbn_unit_labels.sql aligns the 34
+DB unit labels to the curated API units (23 -> Naira Thousands, 5 -> Naira
+Millions, 6 FX rates -> "Naira per X"), making the metadata itself correct.
+Values are never touched, only labels; magnitude-checked 2026-11-30.
+
+Formatter verified with 16 unit/scale cases (incl. rate-mislabelled-as-NGN,
+oil price, small vs large). No value changes; no live-DB writes performed.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0135VWuF45udrcAh4fTmxA5k
+---
+ .../2026-11-30_cbn_unit_labels.sql            | 74 +++++++++++++++++++
+ project/frontend/embed.html                   | 17 +++--
+ project/frontend/shared.js                    | 69 ++++++++++++-----
+ 3 files changed, 133 insertions(+), 27 deletions(-)
+ create mode 100644 project/database/corrections/2026-11-30_cbn_unit_labels.sql
+
+diff --git a/project/database/corrections/2026-11-30_cbn_unit_labels.sql b/project/database/corrections/2026-11-30_cbn_unit_labels.sql
+new file mode 100644
+index 0000000..1eefd8b
+--- /dev/null
++++ b/project/database/corrections/2026-11-30_cbn_unit_labels.sql
+@@ -0,0 +1,74 @@
++-- Correction: CBN balance-sheet indicator UNIT labels (audit #79/#111/#135).
++-- The DB labels ~34 CBN series with a wrong or scale-less unit ('Naira',
++-- 'NGN', or 'NGN Thousands'), so the dashboard rendered balance-sheet
++-- values 1000x too small and the annual series with the wrong scale. These
++-- targets match main.py's curated INDICATORS units (the API already serves
++-- them) and were magnitude-checked against real CBN balance-sheet figures
++-- on 2026-11-30. UPDATE only -- no values change, only the unit label.
++--
++-- NOT APPLIED by living in the repo. Per CLAUDE.md Hard Rule #1, run this
++-- yourself in the Supabase SQL Editor after review. The frontend also carries
++-- an id-based backstop (shared.js NPE_NAIRA_THOUSANDS) so these render
++-- correctly even before this runs; this makes the metadata itself correct.
++--
++-- Pre-flight (read-only): confirm the rows still have the OLD labels this
++-- script keys off, so nothing unexpected is overwritten:
++--   SELECT unit, count(*) FROM indicators WHERE id LIKE 'cbn\_%' GROUP BY unit;
++
++BEGIN;
++
++-- (1) Monthly balance-sheet lines stored in Naira THOUSANDS, mislabelled
++--     'Naira' or 'NGN'. 23 rows.
++UPDATE indicators SET unit = 'Naira Thousands'
++ WHERE id IN (
++    'cbn_bankers_deposits',
++    'cbn_capital_subscribed',
++    'cbn_convertible_currencies',
++    'cbn_currency_issued',
++    'cbn_fed_govt_securities',
++    'cbn_fixed_assets',
++    'cbn_general_reserves',
++    'cbn_gold',
++    'cbn_govt_deposits',
++    'cbn_imf_gold_tranche',
++    'cbn_instruments_outstanding',
++    'cbn_other_assets',
++    'cbn_other_deposits',
++    'cbn_other_liabilities',
++    'cbn_other_reserves',
++    'cbn_other_securities',
++    'cbn_rediscount_advances',
++    'cbn_sdr_holdings',
++    'cbn_total_assets',
++    'cbn_total_capitalization',
++    'cbn_total_deposits',
++    'cbn_total_external_reserve',
++    'cbn_total_liabilities'
++ ) AND unit IN ('Naira','NGN');
++
++-- (2) Annual financial-statement lines stored in Naira MILLIONS, mislabelled
++--     'NGN Thousands'. 5 rows. (Magnitude-checked: e.g. cbn_annual_total_assets
++--     ~100,000 -> x1e6 = ~₦100bn for 2012, matching the CBN annual report.)
++UPDATE indicators SET unit = 'Naira Millions'
++ WHERE id IN (
++    'cbn_annual_cin_c',
++    'cbn_annual_ext_reserve',
++    'cbn_annual_surplus',
++    'cbn_annual_total_assets',
++    'cbn_annual_total_income'
++ ) AND unit = 'NGN Thousands';
++
++-- (3) FX rates mislabelled 'NGN' (they are rates ~₦1,500, NOT scaled amounts).
++UPDATE indicators SET unit = 'Naira per USD' WHERE id = 'cbn_usd_bdc_rate' AND unit = 'NGN';
++UPDATE indicators SET unit = 'Naira per USD' WHERE id = 'cbn_usd_ifem_rate' AND unit = 'NGN';
++UPDATE indicators SET unit = 'Naira per USD' WHERE id = 'cbn_usd_wdas_rate' AND unit = 'NGN';
++UPDATE indicators SET unit = 'Naira per GBP' WHERE id = 'cbn_gbp_monthly_avg' AND unit = 'NGN';
++UPDATE indicators SET unit = 'Naira per EUR' WHERE id = 'cbn_eur_monthly_avg' AND unit = 'NGN';
++UPDATE indicators SET unit = 'Naira per CFA' WHERE id = 'cbn_cfa_monthly_avg' AND unit = 'NGN';
++
++-- Expect: UPDATE 23, UPDATE 5, then six UPDATE 1s. Any other counts mean the
++-- live labels differ from 2026-11-30 -- ROLLBACK and recheck before COMMIT.
++COMMIT;
++
++-- Post-apply check (expect only scaled/rate units for cbn_ money series):
++--   SELECT unit, count(*) FROM indicators WHERE id LIKE 'cbn\_%' GROUP BY unit ORDER BY 1;
+diff --git a/project/frontend/embed.html b/project/frontend/embed.html
+index 51fa639..d1a372a 100644
+--- a/project/frontend/embed.html
++++ b/project/frontend/embed.html
+@@ -72,23 +72,26 @@
+     if(a>=1e12)return (v/1e12).toFixed(2)+'T'; if(a>=1e9)return (v/1e9).toFixed(2)+'B';
+     if(a>=1e6)return (v/1e6).toFixed(2)+'M'; if(a>=1e3)return (v/1e3).toFixed(1)+'K';
+     return String(Math.round(v*100)/100);}
++  // Kept in sync with shared.js npeScale/npeUnitMul/npeFormat (#79/#111/#135).
++  var EMBED_NAIRA_THOUSANDS={cbn_bankers_deposits:1,cbn_capital_subscribed:1,cbn_convertible_currencies:1,cbn_currency_issued:1,cbn_debt_service_payments:1,cbn_fed_govt_securities:1,cbn_fixed_assets:1,cbn_general_reserves:1,cbn_gold:1,cbn_govt_deposits:1,cbn_imf_gold_tranche:1,cbn_instruments_outstanding:1,cbn_int_payments_total:1,cbn_letters_of_credit:1,cbn_other_assets:1,cbn_other_deposits:1,cbn_other_liabilities:1,cbn_other_reserves:1,cbn_other_securities:1,cbn_rediscount_advances:1,cbn_sdr_holdings:1,cbn_total_assets:1,cbn_total_capitalization:1,cbn_total_deposits:1,cbn_total_direct_remittances:1,cbn_total_external_reserve:1,cbn_total_liabilities:1};
+   function scaleMul(id){
+     if(/^cbn_annual/.test(id))return 1e6;
+-    if(/^(cbn_total|cbn_gold|cbn_govt|cbn_bankers|cbn_currency_issued)/.test(id))return 1e3;
++    if(EMBED_NAIRA_THOUSANDS[id])return 1e3;
+     if(id==='currency_circulation_full'||id==='currency_circulation')return 1e6;
+     return 0;}
++  function unitMul(u){if(/thousand/i.test(u))return 1e3;if(/million/i.test(u))return 1e6;if(/billion/i.test(u))return 1e9;return 1;}
+   function fmtVal(v,unit){
+     if(v==null||!isFinite(v))return '—'; unit=unit||'';
+-    var m=scaleMul(id); if(m)return '₦'+abbrev(v*m);
+     if(/percent|%/i.test(unit))return v.toFixed(2)+'%';
+-    if(/per (usd|gbp|eur|[a-z]{3})|naira per/i.test(unit))return '₦'+v.toLocaleString('en-US',{maximumFractionDigits:2});
++    if(/naira per|ngn per|per (usd|gbp|eur|cny|chf|zar|aed|sar|sdr|cfa|waua)/i.test(unit))return '₦'+v.toLocaleString('en-US',{maximumFractionDigits:2});
++    if(/usd per barrel/i.test(unit))return '$'+v.toFixed(2);
++    if(/barrel/i.test(unit))return abbrev(v);
+     if(/usd billion/i.test(unit))return '$'+v.toFixed(2)+'B';
+     if(/^usd$/i.test(unit))return '$'+abbrev(v);
+     if(/count/i.test(unit))return Math.round(v).toLocaleString('en-US');
+-    if(/ngn billions|naira billions/i.test(unit))return '₦'+(Math.abs(v)>=1000?(v/1000).toFixed(2)+'T':v.toFixed(1)+'B');
+-    if(/ngn millions|naira millions/i.test(unit))return '₦'+(Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'T':(Math.abs(v)>=1e3?(v/1e3).toFixed(2)+'B':v.toFixed(1)+'M'));
+-    if(/ngn thousands|naira thousands/i.test(unit))return '₦'+(v/1e9).toFixed(2)+'T';
+-    if(/ngn|naira/i.test(unit))return '₦'+(Math.abs(v)<1e6?v.toLocaleString('en-US',{maximumFractionDigits:2}):abbrev(v));
++    if(/index/i.test(unit))return v.toFixed(2);
++    var m=scaleMul(id);
++    if(m||/naira|ngn/i.test(unit)){var mul=m||unitMul(unit),s=v*mul;if(mul===1&&Math.abs(s)<1e6)return '₦'+s.toLocaleString('en-US',{maximumFractionDigits:2});return '₦'+abbrev(s);}
+     return abbrev(v);}
+   function fmtDate(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+   function fail(m){document.getElementById('e-msg').textContent=m;}
+diff --git a/project/frontend/shared.js b/project/frontend/shared.js
+index a45fd9d..56cc5c3 100644
+--- a/project/frontend/shared.js
++++ b/project/frontend/shared.js
+@@ -518,23 +518,43 @@ function npeCategory(id) {
+   return 'Other';
+ }
+ 
+-/* Some CBN series are stored in scaled Naira. main.py's INDICATORS unit
+-   field used to say just "Naira" for the monthly balance sheet group
+-   (cbn_total_assets/cbn_gold/cbn_govt_deposits/cbn_bankers_deposits/
+-   cbn_currency_issued) -- wrong by 1000x, fixed to "Naira Thousands"
+-   after cross-validating against real CBN figures (#5/#40/#79/#111/#135).
+-   This id-based override predates that fix and is kept as a second,
+-   independent path to the same multiplier rather than removed, so a
+-   future metadata regression doesn't silently go unscaled again. These
+-   overrides return the multiplier back to base Naira so values display
+-   honestly (and adaptively K/M/B/T). */
++/* Many CBN balance-sheet series are stored in scaled Naira (thousands or
++   millions). The DB's `indicators.unit` metadata mislabels ~29 of them as
++   plain "Naira"/"NGN" with no scale (audit #79) -- so they rendered 1000x
++   too small. The companion correction SQL
++   (project/database/corrections/2026-11-30_cbn_unit_labels.sql) fixes the
++   metadata to match main.py's curated units; the id set below is the
++   independent backstop (same design intent as before) so these render at
++   the right scale even before that SQL is applied. Every id was
++   magnitude-checked against real CBN balance-sheet figures
++   (#5/#40/#79/#111/#135). npeFormat converts to base Naira, then abbreviates
++   adaptively (K/M/B/T). */
++var NPE_NAIRA_THOUSANDS = {
++  cbn_bankers_deposits: 1, cbn_capital_subscribed: 1, cbn_convertible_currencies: 1,
++  cbn_currency_issued: 1, cbn_debt_service_payments: 1, cbn_fed_govt_securities: 1,
++  cbn_fixed_assets: 1, cbn_general_reserves: 1, cbn_gold: 1, cbn_govt_deposits: 1,
++  cbn_imf_gold_tranche: 1, cbn_instruments_outstanding: 1, cbn_int_payments_total: 1,
++  cbn_letters_of_credit: 1, cbn_other_assets: 1, cbn_other_deposits: 1,
++  cbn_other_liabilities: 1, cbn_other_reserves: 1, cbn_other_securities: 1,
++  cbn_rediscount_advances: 1, cbn_sdr_holdings: 1, cbn_total_assets: 1,
++  cbn_total_capitalization: 1, cbn_total_deposits: 1, cbn_total_direct_remittances: 1,
++  cbn_total_external_reserve: 1, cbn_total_liabilities: 1
++};
+ function npeScale(id) {
+-  if (/^cbn_annual/.test(id)) return { mul: 1e6 };                                   // NGN millions → Naira
+-  if (/^(cbn_total|cbn_gold|cbn_govt|cbn_bankers|cbn_currency_issued)/.test(id)) return { mul: 1e3 }; // NGN thousands → Naira
++  if (/^cbn_annual/.test(id)) return { mul: 1e6 };                               // Naira millions → base Naira
++  if (NPE_NAIRA_THOUSANDS[id]) return { mul: 1e3 };                              // Naira thousands → base Naira (verified)
+   if (id === 'currency_circulation_full' || id === 'currency_circulation') return { mul: 1e6 };
+   return null;
+ }
+ 
++// Base-Naira multiplier implied by a unit label (for correctly-labelled series).
++function npeUnitMul(unit) {
++  if (/thousand/i.test(unit)) return 1e3;
++  if (/million/i.test(unit)) return 1e6;
++  if (/billion/i.test(unit)) return 1e9;
++  return 1;
++}
++
+ function npeAbbrev(v) {
+   var a = Math.abs(v);
+   if (a >= 1e12) return (v / 1e12).toFixed(2) + 'T';
+@@ -544,21 +564,30 @@ function npeAbbrev(v) {
+   return String(Math.round(v * 100) / 100);
+ }
+ 
+-/* Scale/unit-aware value formatter for any indicator. */
++/* Scale/unit-aware value formatter for any indicator. Non-money units are
++   handled first so an FX rate ("Naira per USD") is never treated as a
++   scaled amount; money in Naira is converted to base Naira (via the id
++   backstop or the unit label) and then abbreviated adaptively, which also
++   fixes the old "Naira Thousands" branch that always forced trillions
++   (#79/#111/#135). */
+ function npeFormat(v, id, unit) {
+   if (v == null || !isFinite(v)) return '—';
+   unit = unit || '';
+-  var sc = npeScale(id);
+-  if (sc) return '₦' + npeAbbrev(v * sc.mul);
+   if (/percent|%/i.test(unit)) return v.toFixed(2) + '%';
+-  if (/per (usd|gbp|eur|[a-z]{3})|naira per/i.test(unit)) return '₦' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
++  if (/naira per|ngn per|per (usd|gbp|eur|cny|chf|zar|aed|sar|sdr|cfa|waua)/i.test(unit)) return '₦' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
++  if (/usd per barrel/i.test(unit)) return '$' + v.toFixed(2);
++  if (/barrel/i.test(unit)) return npeAbbrev(v);
+   if (/usd billion/i.test(unit)) return '$' + v.toFixed(2) + 'B';
+   if (/^usd$/i.test(unit)) return '$' + npeAbbrev(v);
+   if (/count/i.test(unit)) return Math.round(v).toLocaleString('en-US');
+-  if (/ngn billions|naira billions/i.test(unit)) return '₦' + (Math.abs(v) >= 1000 ? (v / 1000).toFixed(2) + 'T' : v.toFixed(1) + 'B');
+-  if (/ngn millions|naira millions/i.test(unit)) return '₦' + (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'T' : (Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(2) + 'B' : v.toFixed(1) + 'M'));
+-  if (/ngn thousands|naira thousands/i.test(unit)) return '₦' + (v / 1e9).toFixed(2) + 'T';
+-  if (/ngn|naira/i.test(unit)) return '₦' + (Math.abs(v) < 1e6 ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : npeAbbrev(v));
++  if (/index/i.test(unit)) return v.toFixed(2);
++  var sc = npeScale(id);
++  if (sc || /naira|ngn/i.test(unit)) {
++    var mul = sc ? sc.mul : npeUnitMul(unit);
++    var scaled = v * mul;
++    if (mul === 1 && Math.abs(scaled) < 1e6) return '₦' + scaled.toLocaleString('en-US', { maximumFractionDigits: 2 });
++    return '₦' + npeAbbrev(scaled);
++  }
+   return npeAbbrev(v);
+ }
+ 
+-- 
+2.43.0
+

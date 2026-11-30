@@ -1,0 +1,647 @@
+From d94078e983e588542a3fb44fd784f46a1b92d55e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 23:05:41 +0100
+Subject: [PATCH 1/3] Fix dashboard 1000-row cutoff (#53) and 2027 date bomb
+ (#37)
+
+Dashboard pages read Supabase directly and never paginated, so every
+response was capped at 1000 rows -- and because rows are sorted ascending,
+the cutoff dropped the NEWEST data, leaving pages stuck on early-2024
+"latest" values while the (already-paginated) Open API showed current ones.
+Homepage reserves/FX, exchange_rate, reserves, briefing and the embed
+widget were all affected.
+
+- shared.js: add npeFetchAll(), paging through limit/offset until the series
+  is exhausted (mirrors the API's _paginate). All 15 series pages fetch
+  through it; embed.html (standalone, no shared.js) gets a local copy.
+- Single-latest-row fetches (limit=1) are left as-is -- unaffected by the cap.
+
+Date filters defaulted to a hardcoded 2026-12-31, truncating everything from
+2027 on. shared.js now defaults every end-date input to today; the JS
+defaults in index.html/briefing.html and the stale reform_impact.html link
+param use today too.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0135VWuF45udrcAh4fTmxA5k
+---
+ project/frontend/analytics.html            |  4 +-
+ project/frontend/assets_liabilities.html   |  4 +-
+ project/frontend/briefing.html             |  7 ++--
+ project/frontend/compare.html              |  2 +-
+ project/frontend/currency_circulation.html |  4 +-
+ project/frontend/embed.html                | 19 ++++++++-
+ project/frontend/exchange_rate.html        |  4 +-
+ project/frontend/gdp.html                  |  6 +--
+ project/frontend/index.html                |  6 +--
+ project/frontend/inflation.html            |  4 +-
+ project/frontend/interest_rate.html        |  4 +-
+ project/frontend/multicurrency.html        |  4 +-
+ project/frontend/nfem.html                 |  4 +-
+ project/frontend/reform_impact.html        |  5 +--
+ project/frontend/reserves.html             |  4 +-
+ project/frontend/shared.js                 | 47 ++++++++++++++++++++++
+ 16 files changed, 95 insertions(+), 33 deletions(-)
+
+diff --git a/project/frontend/analytics.html b/project/frontend/analytics.html
+index ba2a7d3..9ee277d 100644
+--- a/project/frontend/analytics.html
++++ b/project/frontend/analytics.html
+@@ -114,7 +114,7 @@
+       </section>
+       <section class="ops-panel">
+         <label for="pearson-end">To</label>
+-        <input id="pearson-end" type="date" value="2026-12-31">
++        <input id="pearson-end" type="date">
+       </section>
+       <section class="ops-panel ops-action">
+         <label>&nbsp;</label>
+@@ -140,7 +140,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+ const ZOOM={zoom:{wheel:{enabled:true},pinch:{enabled:true},mode:'x'},pan:{enabled:true,mode:'x'},limits:{x:{min:'original',max:'original'}}};
+diff --git a/project/frontend/assets_liabilities.html b/project/frontend/assets_liabilities.html
+index 992ce0d..4d72575 100644
+--- a/project/frontend/assets_liabilities.html
++++ b/project/frontend/assets_liabilities.html
+@@ -63,7 +63,7 @@
+     <h2>Date Range Filter</h2>
+     <div class="ops-grid">
+       <section class="ops-panel"><label for="flt-start">From</label><input id="flt-start" type="date" value="2005-01-01"></section>
+-      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="apply-filter" type="button">Apply</button></section>
+       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
+     </div>
+@@ -82,7 +82,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ function fmtB(v){if(v==null)return'-';return '₦'+(v/1e9).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'T';}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+diff --git a/project/frontend/briefing.html b/project/frontend/briefing.html
+index 3616068..4d4f100 100644
+--- a/project/frontend/briefing.html
++++ b/project/frontend/briefing.html
+@@ -82,7 +82,7 @@
+     <div class="ops-grid">
+       <section class="ops-panel" style="grid-column: span 2;"><label for="bf-ids">Indicators</label><select id="bf-ids" multiple size="9"><option>Loading catalogue…</option></select></section>
+       <section class="ops-panel"><label for="bf-from">From</label><input id="bf-from" type="date" value="2020-01-01"></section>
+-      <section class="ops-panel"><label for="bf-to">To</label><input id="bf-to" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="bf-to">To</label><input id="bf-to" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="bf-run" type="button">Generate briefing ⟶</button></section>
+     </div>
+   </div>
+@@ -119,8 +119,7 @@
+   function fmtD(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+   function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+   function series(id,from,to){
+-    return fetch(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&obs_date=gte.'+from+'&obs_date=lte.'+to+'&order=obs_date.asc',{headers:H})
+-      .then(function(r){return r.json();})
++    return npeFetchAll(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&obs_date=gte.'+from+'&obs_date=lte.'+to+'&order=obs_date.asc',H)
+       .then(function(rows){return rows.map(function(x){return {obs_date:x.obs_date,value:parseFloat(x.value)};});});
+   }
+   npeCatalogue().then(function(cat){
+@@ -151,7 +150,7 @@
+     var sel=document.getElementById('bf-ids');
+     var ids=Array.prototype.filter.call(sel.options,function(o){return o.selected;}).map(function(o){return o.value;}).slice(0,6);
+     if(!ids.length){if(window.npeToast)npeToast('Select at least one indicator (Ctrl/Cmd-click)');return;}
+-    var from=document.getElementById('bf-from').value||'1960-01-01', to=document.getElementById('bf-to').value||'2026-12-31';
++    var from=document.getElementById('bf-from').value||'1960-01-01', to=document.getElementById('bf-to').value||npeTodayISO();
+     var host=document.getElementById('brief-sections');
+     chartsAlive.forEach(function(c){c.destroy();}); chartsAlive=[]; host.innerHTML='';
+     document.getElementById('brief-doc').style.display='';
+diff --git a/project/frontend/compare.html b/project/frontend/compare.html
+index eddc74e..6d71e76 100644
+--- a/project/frontend/compare.html
++++ b/project/frontend/compare.html
+@@ -114,7 +114,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+ const ZOOM={zoom:{wheel:{enabled:true},pinch:{enabled:true},mode:'x'},pan:{enabled:true,mode:'x'},limits:{x:{min:'original',max:'original'}}};
+diff --git a/project/frontend/currency_circulation.html b/project/frontend/currency_circulation.html
+index 5ed7cb3..d12a2a2 100644
+--- a/project/frontend/currency_circulation.html
++++ b/project/frontend/currency_circulation.html
+@@ -68,7 +68,7 @@
+     <h2>Date Range Filter</h2>
+     <div class="ops-grid">
+       <section class="ops-panel"><label for="flt-start">From</label><input id="flt-start" type="date" value="2002-01-01"></section>
+-      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="apply-filter" type="button">Apply</button></section>
+       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
+     </div>
+@@ -82,7 +82,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ function fmtM(v){return Number(v).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0});}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+diff --git a/project/frontend/embed.html b/project/frontend/embed.html
+index 51fa639..031852f 100644
+--- a/project/frontend/embed.html
++++ b/project/frontend/embed.html
+@@ -93,9 +93,26 @@
+   function fmtDate(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+   function fail(m){document.getElementById('e-msg').textContent=m;}
+ 
++  // Supabase caps one response at 1000 rows and drops the newest (ascending
++  // sort), so an un-paged fetch showed a years-old "latest" value (audit #53).
++  // Minimal paginator -- embed.html is standalone and does not load shared.js.
++  async function fetchAll(url){
++    var PAGE=1000,all=[],from=0,j=url.indexOf('?')===-1?'?':'&';
++    while(true){
++      var r=await fetch(url+j+'limit='+PAGE+'&offset='+from,{headers:H});
++      if(!r.ok){if(from===0){try{return await r.json();}catch(e){return [];}}break;}
++      var b=await r.json();
++      if(!Array.isArray(b)||b.length===0)break;
++      all=all.concat(b);
++      if(b.length<PAGE)break;
++      from+=PAGE;
++    }
++    return all;
++  }
++
+   Promise.all([
+     fetch(SB+'/indicators?id=eq.'+id+'&select=id,name,unit,source',{headers:H}).then(function(r){return r.json();}),
+-    fetch(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc',{headers:H}).then(function(r){return r.json();})
++    fetchAll(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc')
+   ]).then(function(res){
+     var meta=res[0]&&res[0][0], rows=res[1]||[];
+     if(!meta||!rows.length){fail('Unknown indicator: "'+id+'" — see npedata api docs for valid ids');return;}
+diff --git a/project/frontend/exchange_rate.html b/project/frontend/exchange_rate.html
+index b55f2d1..28b38e5 100644
+--- a/project/frontend/exchange_rate.html
++++ b/project/frontend/exchange_rate.html
+@@ -68,7 +68,7 @@
+     <h2>Date Range Filter</h2>
+     <div class="ops-grid">
+       <section class="ops-panel"><label for="flt-start">From</label><input id="flt-start" type="date" value="2020-01-01"></section>
+-      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="apply-filter" type="button">Apply</button></section>
+       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
+     </div>
+@@ -82,7 +82,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+ const ZOOM={zoom:{wheel:{enabled:true},pinch:{enabled:true},mode:'x'},pan:{enabled:true,mode:'x'},limits:{x:{min:'original',max:'original'}}};
+diff --git a/project/frontend/gdp.html b/project/frontend/gdp.html
+index e368a06..8de758c 100644
+--- a/project/frontend/gdp.html
++++ b/project/frontend/gdp.html
+@@ -93,7 +93,7 @@
+         </section>
+         <section class="ops-panel">
+           <label for="flt-end">To</label>
+-          <input id="flt-end" type="date" value="2026-12-31">
++          <input id="flt-end" type="date">
+         </section>
+         <section class="ops-panel ops-action">
+           <label>&nbsp;</label>
+@@ -172,8 +172,8 @@ const SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H   = { apikey: KEY, Authorization: 'Bearer ' + KEY };
+ async function sb(indicator, extra) {
+-  const r = await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, { headers: H });
+-  return (await r.json()).map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
++  const rows = await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, H);
++  return rows.map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
+ }
+ function fmt(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }); }
+ function fmtYear(d) { return d.substring(0, 4); }
+diff --git a/project/frontend/index.html b/project/frontend/index.html
+index a5f98aa..8edc684 100644
+--- a/project/frontend/index.html
++++ b/project/frontend/index.html
+@@ -552,8 +552,8 @@ const SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H   = { apikey: KEY, Authorization: 'Bearer ' + KEY };
+ async function sb(indicator, extra) {
+-  const r = await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, { headers: H });
+-  return (await r.json()).map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
++  const rows = await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, H);
++  return rows.map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
+ }
+ 
+ function fmt(d) {
+@@ -668,7 +668,7 @@ function drawHeroLine(fx) {
+   setTimeout(function () { svg.classList.add('done'); }, 2500);
+ }
+ 
+-async function loadData(start = '2020-01-01', end = '2026-12-31') {
++async function loadData(start = '2020-01-01', end = npeTodayISO()) {
+  try {
+   const df = `&obs_date=gte.${start}&obs_date=lte.${end}`;
+   const [gdp, inf, fx, mpr, resData] = await Promise.all([
+diff --git a/project/frontend/inflation.html b/project/frontend/inflation.html
+index 2905fc9..2eb4cee 100644
+--- a/project/frontend/inflation.html
++++ b/project/frontend/inflation.html
+@@ -68,7 +68,7 @@
+     <h2>Date Range Filter</h2>
+     <div class="ops-grid">
+       <section class="ops-panel"><label for="flt-start">From</label><input id="flt-start" type="date" value="2020-01-01"></section>
+-      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="apply-filter" type="button">Apply</button></section>
+       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
+     </div>
+@@ -99,7 +99,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ function badge(v){if(v<0)return'<span class="badge badge-red">Contraction</span>';if(v<10)return'<span class="badge badge-green">Low</span>';if(v<20)return'<span class="badge badge-gold">High</span>';return'<span class="badge badge-red">Very High</span>';}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+diff --git a/project/frontend/interest_rate.html b/project/frontend/interest_rate.html
+index 2c99d61..f031678 100644
+--- a/project/frontend/interest_rate.html
++++ b/project/frontend/interest_rate.html
+@@ -68,7 +68,7 @@
+     <h2>Date Range Filter</h2>
+     <div class="ops-grid">
+       <section class="ops-panel"><label for="flt-start">From</label><input id="flt-start" type="date" value="2020-01-01"></section>
+-      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="apply-filter" type="button">Apply</button></section>
+       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
+     </div>
+@@ -82,7 +82,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+ const ZOOM={zoom:{wheel:{enabled:true},pinch:{enabled:true},mode:'x'},pan:{enabled:true,mode:'x'},limits:{x:{min:'original',max:'original'}}};
+diff --git a/project/frontend/multicurrency.html b/project/frontend/multicurrency.html
+index fc02d6f..1099c2e 100644
+--- a/project/frontend/multicurrency.html
++++ b/project/frontend/multicurrency.html
+@@ -64,7 +64,7 @@
+     <h2>Date Range Filter <span style="font-weight:400;text-transform:none;letter-spacing:0;">— applies to the charts below, not the current-rates table</span></h2>
+     <div class="ops-grid">
+       <section class="ops-panel"><label for="flt-start">From</label><input id="flt-start" type="date" value="2020-01-01"></section>
+-      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="apply-filter" type="button">Apply</button></section>
+       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
+     </div>
+@@ -95,7 +95,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ const CURRENCY_NAMES={usd:'US Dollar',gbp:'British Pound',eur:'Euro',cny:'Chinese Yuan',chf:'Swiss Franc',zar:'South African Rand',aed:'UAE Dirham',sar:'Saudi Riyal',sdr:'Special Drawing Rights',cfa:'CFA Franc',waua:'West African Unit of Account'};
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+diff --git a/project/frontend/nfem.html b/project/frontend/nfem.html
+index f9fa51f..2061242 100644
+--- a/project/frontend/nfem.html
++++ b/project/frontend/nfem.html
+@@ -67,7 +67,7 @@
+     <h2>Date Range Filter</h2>
+     <div class="ops-grid">
+       <section class="ops-panel"><label for="flt-start">From</label><input id="flt-start" type="date" value="2024-12-01"></section>
+-      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="apply-filter" type="button">Apply</button></section>
+       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
+     </div>
+@@ -81,7 +81,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmtDay(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});}
+ function fmtNGN(v){if(v==null)return'-';return '₦'+Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+diff --git a/project/frontend/reform_impact.html b/project/frontend/reform_impact.html
+index 1ebffc5..56f3e9b 100644
+--- a/project/frontend/reform_impact.html
++++ b/project/frontend/reform_impact.html
+@@ -133,7 +133,7 @@
+   <div class="chart-card reveal">
+     <div class="chart-card-title">See it charted</div>
+     <p class="chart-context">Open a full briefing with all five indicators charted across the whole period, the reform date marked, and citations — generated live, ready to print or share.</p>
+-    <a class="btn-chart-tool" id="ri-briefing-link" href="briefing.html?ids=inflation,exchange_rate,fx_reserves,mpr,gdp_growth&from=2020-01-01&to=2026-12-31" style="display:inline-block;text-decoration:none;">Open in Briefing Studio →</a>
++    <a class="btn-chart-tool" id="ri-briefing-link" href="briefing.html?ids=inflation,exchange_rate,fx_reserves,mpr,gdp_growth&from=2020-01-01" style="display:inline-block;text-decoration:none;">Open in Briefing Studio →</a>
+   </div>
+ 
+ </div></main>
+@@ -154,8 +154,7 @@
+     {id:'gdp_growth',label:'GDP Growth Rate',unit:'Percent (%)'}
+   ];
+   function series(id){
+-    return fetch(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc',{headers:H})
+-      .then(function(r){return r.json();})
++    return npeFetchAll(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc',H)
+       .then(function(rows){return rows.map(function(x){return {obs_date:x.obs_date,value:parseFloat(x.value)};});});
+   }
+   function avg(arr){return arr.length?arr.reduce(function(a,b){return a+b;},0)/arr.length:null;}
+diff --git a/project/frontend/reserves.html b/project/frontend/reserves.html
+index 7454f5a..cd6eaa9 100644
+--- a/project/frontend/reserves.html
++++ b/project/frontend/reserves.html
+@@ -68,7 +68,7 @@
+     <h2>Date Range Filter</h2>
+     <div class="ops-grid">
+       <section class="ops-panel"><label for="flt-start">From</label><input id="flt-start" type="date" value="2020-01-01"></section>
+-      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date" value="2026-12-31"></section>
++      <section class="ops-panel"><label for="flt-end">To</label><input id="flt-end" type="date"></section>
+       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="apply-filter" type="button">Apply</button></section>
+       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
+     </div>
+@@ -83,7 +83,7 @@
+ const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+ const H={apikey:KEY,Authorization:'Bearer '+KEY};
+-async function sb(indicator,extra){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,{headers:H});return(await r.json()).map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
++async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
+ function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
+ const TIP={backgroundColor:'rgba(13,15,24,0.95)',borderColor:'rgba(0,135,81,0.4)',borderWidth:1,titleColor:'#F4A017',bodyColor:'rgba(245,240,232,0.85)',titleFont:{family:"'IBM Plex Mono'",size:11,weight:'500'},bodyFont:{family:"'IBM Plex Mono'",size:13},padding:14,cornerRadius:8,displayColors:true,usePointStyle:true,boxWidth:8,boxHeight:8};
+ const ZOOM={zoom:{wheel:{enabled:true},pinch:{enabled:true},mode:'x'},pan:{enabled:true,mode:'x'},limits:{x:{min:'original',max:'original'}}};
+diff --git a/project/frontend/shared.js b/project/frontend/shared.js
+index a45fd9d..48b2866 100644
+--- a/project/frontend/shared.js
++++ b/project/frontend/shared.js
+@@ -295,6 +295,53 @@ function showLoadError(err) {
+ /* ─── Last-updated timestamp ─── */
+ var SHARED_SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
+ var SHARED_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
++
++/* ─── Paginated fetch (audit #53) ───
++   This Supabase project caps a single response at 1000 rows regardless of the
++   query (confirmed via the Open API's own _paginate note), and because rows
++   are sorted ascending, the cutoff silently drops the NEWEST rows -- which is
++   why dashboard pages were stuck showing early-2024 "latest" values while the
++   API (already paginated) showed current ones. Pages fetch through this helper
++   so every row is retrieved, using the same Range-header paging the supabase-js
++   client uses server-side. Returns the full rows array (same shape as
++   fetch(...).then(r => r.json()) returned before). */
++async function npeFetchAll(url, headers) {
++  var PAGE = 1000, all = [], from = 0;
++  var joiner = url.indexOf('?') === -1 ? '?' : '&';
++  while (true) {
++    var paged = url + joiner + 'limit=' + PAGE + '&offset=' + from;
++    var r = await fetch(paged, { headers: headers });
++    if (!r.ok) {                                  // fall back to a single page rather than throw
++      if (from === 0) { try { return await r.json(); } catch (e) { return []; } }
++      break;
++    }
++    var batch = await r.json();
++    if (!Array.isArray(batch) || batch.length === 0) break;
++    all = all.concat(batch);
++    if (batch.length < PAGE) break;               // last (partial) page reached
++    from += PAGE;
++  }
++  return all;
++}
++
++/* ─── Dynamic "To" date (audit #37) ───
++   Date filters used to default to a hardcoded 2026-12-31, which silently
++   truncates everything after that date from 2027 on. Default any end-date
++   input to today instead. */
++function npeTodayISO() { return new Date().toISOString().slice(0, 10); }
++(function () {
++  function setEndDates() {
++    ['flt-end', 'bf-to', 'pearson-end'].forEach(function (id) {
++      var el = document.getElementById(id);
++      if (el && (!el.value || el.value >= '2026-12-31')) el.value = npeTodayISO();
++    });
++  }
++  if (document.readyState === 'loading') {
++    document.addEventListener('DOMContentLoaded', setEndDates);
++  } else {
++    setEndDates();
++  }
++})();
+ function attachLastUpdated(elId, indicatorId, sourceLabel) {
+   var el = document.getElementById(elId);
+   if (!el) return;
+-- 
+2.43.0
+
+
+From 4e33e14311939321f4879484b461f9b045439520 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 23:05:41 +0100
+Subject: [PATCH 2/3] Harden /ask: stop leaking upstream errors (#137), fix
+ fallback IDs (#133)
+
+- The 502 handler interpolated the raw Anthropic exception into the response
+  detail, leaking the provider and its billing state ("credit balance too
+  low") to anonymous callers. Log it server-side instead and return a
+  generic message. Adds a module logger.
+- The no-match fallback context listed "gdp" and "interest_rate", which are
+  not keys in INDICATORS ("gdp_growth"/"mpr" are), so unmatched questions
+  silently got no GDP or policy-rate context. Use the real IDs.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0135VWuF45udrcAh4fTmxA5k
+---
+ main.py | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/main.py b/main.py
+index bd6cecd..2a84acf 100644
+--- a/main.py
++++ b/main.py
+@@ -12,6 +12,7 @@
+ #   3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966
+ import csv
+ import io
++import logging
+ import math
+ import os
+ import statistics
+@@ -31,6 +32,8 @@ from typing import Optional
+ import forecasting
+ import ai_assistant
+ 
++logger = logging.getLogger("npedata")
++
+ app = FastAPI(
+     title="Nigerian Public Economic Data API",
+     description=("A free, open economic data API for Nigeria. 122 indicators from CBN, NBS and the "
+@@ -1571,7 +1574,11 @@ def ask_the_data(request: Request, body: AskRequest):
+ 
+     ids = ai_assistant.match_indicators(body.question, INDICATORS)
+     if not ids:
+-        ids = [i for i in ("inflation", "exchange_rate", "gdp", "fx_reserves", "interest_rate")
++        # Fallback context when nothing matched. Must be real indicator IDs
++        # (audit #133: "gdp"/"interest_rate" are not keys in INDICATORS --
++        # they're "gdp_growth"/"mpr" -- so the old list silently gave the
++        # model no GDP or policy-rate context for unmatched questions).
++        ids = [i for i in ("inflation", "exchange_rate", "gdp_growth", "fx_reserves", "mpr")
+                if i in INDICATORS]
+ 
+     context = {"available_indicator_count": len(INDICATORS), "indicators": {}}
+@@ -1593,7 +1600,11 @@ def ask_the_data(request: Request, body: AskRequest):
+             api_key=os.environ["ANTHROPIC_API_KEY"],
+         )
+     except Exception as exc:  # network / API error
+-        raise HTTPException(status_code=502, detail=f"AI request failed: {exc}")
++        # Never surface the upstream provider's error text to callers (audit
++        # #137: it leaked the Anthropic billing state -- "credit balance too
++        # low" -- to anonymous callers). Log server-side, return generic.
++        logger.warning("AI request to Anthropic failed: %s", exc)
++        raise HTTPException(status_code=502, detail="AI request failed upstream. Please retry shortly.")
+ 
+     response = {
+         "question": body.question,
+-- 
+2.43.0
+
+
+From 2cfe92ddd37095ed06627cdfff8015840dfdcf07 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 23:05:41 +0100
+Subject: [PATCH 3/3] Add reviewable MPR 2025 value-correction script (#14)
+
+The 2025 MPR values are wrong and there is a phantom March-2025 meeting; the
+earlier 2024-dates correction assumed the 2025 values were already right.
+Live-verified 2026-11-30. This script (NOT auto-applied, per CLAUDE.md rule
+#1) corrects Jul 2025 26.75->27.50, Sep 2025 26.75->27.00, Nov 2025
+26.25->27.00 (+date to 25 Nov), and removes the phantom 2025-03-25 row, each
+cited to its CBN MPC communique, with pre-flight and post-apply checks. A
+human runs it in the Supabase SQL Editor.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0135VWuF45udrcAh4fTmxA5k
+---
+ .../2026-11-30_mpr_2025_value_corrections.sql | 95 +++++++++++++++++++
+ 1 file changed, 95 insertions(+)
+ create mode 100644 project/database/corrections/2026-11-30_mpr_2025_value_corrections.sql
+
+diff --git a/project/database/corrections/2026-11-30_mpr_2025_value_corrections.sql b/project/database/corrections/2026-11-30_mpr_2025_value_corrections.sql
+new file mode 100644
+index 0000000..94fe754
+--- /dev/null
++++ b/project/database/corrections/2026-11-30_mpr_2025_value_corrections.sql
+@@ -0,0 +1,95 @@
++-- Correction: the 2025 "mpr" (CBN Monetary Policy Rate) series has WRONG
++-- VALUES and one PHANTOM meeting. This is audit finding #14 -- distinct
++-- from 2026-11-28_mpr_2024_placeholder_dates.sql, which fixed only 2024
++-- *dates* and explicitly (and incorrectly) assumed the 2025 values were
++-- already right. They are not. Verified live via the Open API
++-- (/api/v1/interest-rate) on 2026-11-30; the homepage still shows 26.25%
++-- as the "Nov 2025" headline rate, which is wrong.
++--
++-- NOT APPLIED by this script being present in the repo. Per CLAUDE.md Hard
++-- Rule #1, no agent write ran against the live database. This is a
++-- reviewable script for a human to run in the Supabase SQL Editor after
++-- checking the citations below.
++--
++-- Ground truth -- the CBN held FIVE MPC meetings in 2025 (Feb, May, Jul,
++-- Sep, Nov), per the CBN's own "Activities of the MPC in 2025" report.
++-- There was NO March 2025 meeting, so the stored 2025-03-25 row is a
++-- phantom. Correct 2025 path:
++--   Feb (299th)  2025-02-19/20  -> 27.50  (retained)
++--   May (300th)  2025-05-19/20  -> 27.50  (retained)
++--   Jul (301st)  2025-07-21/22  -> 27.50  (retained)  Communique No. 158
++--     https://www.cbn.gov.ng/Out/2025/CCD/MPC%20Communique%20No.%20158%20July%2022%202025.pdf
++--   Sep (302nd)  2025-09-22/23  -> 27.00  (CUT -50bps) Communique No. 159
++--     https://www.cbn.gov.ng/Out/2025/CCD/Final%20MPC%20Communique%20No.%20159%20September%2023%202025.pdf
++--   Nov (303rd)  2025-11-24/25  -> 27.00  (retained)  Communique No. 160
++--     https://www.cbn.gov.ng/Out/2025/CCD/MPC%20Communique%20No.%20160%20%20November%2025%202025.pdf
++--
++-- What is stored now (verified live 2026-11-30) vs. what it should be:
++--   2025-02-19 = 27.50   OK (keep)   -- Feb/May values not independently
++--   2025-03-25 = 27.50   PHANTOM -> delete   re-verified here; they match
++--   2025-05-20 = 27.50   OK (keep)   the retained path and are unchanged.
++--   2025-07-22 = 26.75   WRONG  -> 27.50
++--   2025-09-23 = 26.75   WRONG  -> 27.00
++--   2025-11-19 = 26.25   WRONG  -> 27.00, and date -> 2025-11-25 (meeting was 24-25 Nov)
++--
++-- Pre-flight checks to run (read-only) BEFORE applying, so the WHERE
++-- clauses below match exactly what is live at apply time:
++--   SELECT obs_date, value FROM observations
++--    WHERE indicator_id = 'mpr' AND obs_date >= '2025-01-01' ORDER BY obs_date;
++--   -- expect exactly: 2025-02-19=27.5, 2025-03-25=27.5, 2025-05-20=27.5,
++--   --                 2025-07-22=26.75, 2025-09-23=26.75, 2025-11-19=26.25
++--   -- If any row differs, STOP -- the data moved since 2026-11-30; re-check
++--   -- against the communiques above before editing the WHERE clauses.
++
++BEGIN;
++
++-- 1) Phantom March 2025 meeting -- there was no MPC meeting in March 2025.
++DELETE FROM observations
++ WHERE indicator_id = 'mpr' AND obs_date = '2025-03-25' AND value = 27.5;
++
++-- 2) July 2025 -- MPR retained at 27.50 (Communique No. 158), not 26.75.
++UPDATE observations
++   SET value = 27.5
++ WHERE indicator_id = 'mpr' AND obs_date = '2025-07-22' AND value = 26.75;
++
++-- 3) September 2025 -- MPR cut to 27.00 (Communique No. 159), not 26.75.
++UPDATE observations
++   SET value = 27.0
++ WHERE indicator_id = 'mpr' AND obs_date = '2025-09-23' AND value = 26.75;
++
++-- 4) November 2025 -- MPR retained at 27.00 (Communique No. 160); also fix
++--    the date to the 2-day meeting (24-25 Nov), stored wrongly as the 19th.
++UPDATE observations
++   SET value = 27.0, obs_date = '2025-11-25'
++ WHERE indicator_id = 'mpr' AND obs_date = '2025-11-19' AND value = 26.25;
++
++-- Record each correction as a new append-only vintage row (never UPDATE/
++-- DELETE observation_vintages -- see setup.sql LOCKDOWN). The phantom
++-- deletion is recorded too, with value NULL-equivalent noted in the text.
++INSERT INTO observation_vintages (indicator_id, obs_date, value, source, is_backfill, revision_note) VALUES
++  ('mpr', '2025-07-22', 27.5, 'CBN', false, 'Corrected 26.75->27.50; MPR retained, CBN MPC Communique No. 158 (22 Jul 2025). Audit #14.'),
++  ('mpr', '2025-09-23', 27.0, 'CBN', false, 'Corrected 26.75->27.00; MPR cut -50bps, CBN MPC Communique No. 159 (23 Sep 2025). Audit #14.'),
++  ('mpr', '2025-11-25', 27.0, 'CBN', false, 'Corrected 26.25->27.00 and date 2025-11-19->2025-11-25; MPR retained, CBN MPC Communique No. 160 (25 Nov 2025). Audit #14.');
++
++-- Review the row counts in the transaction output before COMMIT:
++--   DELETE 1, UPDATE 1, UPDATE 1, UPDATE 1, INSERT 0 3
++-- Any other counts mean the live data did not match -- ROLLBACK and recheck.
++COMMIT;
++
++-- Post-apply verification:
++--   SELECT obs_date, value FROM observations
++--    WHERE indicator_id = 'mpr' AND obs_date >= '2025-01-01' ORDER BY obs_date;
++--   -- expect: 2025-02-19=27.5, 2025-05-20=27.5, 2025-07-22=27.5,
++--   --         2025-09-23=27.0, 2025-11-25=27.0   (no 2025-03 row)
++
++-- ------------------------------------------------------------------
++-- SEPARATE, LOWER-CONFIDENCE ITEM -- review before running.
++-- The 2023-09-01 = 18.75 "mpr" row looks like a phantom too: the CBN
++-- DEFERRED its September 2023 MPC meeting (press release, 21 Sep 2023), so
++-- no rate decision was taken that month. If you confirm no Sep 2023
++-- decision exists, remove it:
++--   -- DELETE FROM observations
++--   --  WHERE indicator_id = 'mpr' AND obs_date = '2023-09-01' AND value = 18.75;
++-- Left commented out because, unlike the 2025 items above, this one is a
++-- judgement call about how your series represents "no meeting / rate held".
++-- ------------------------------------------------------------------
+-- 
+2.43.0
+

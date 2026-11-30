@@ -12,6 +12,7 @@
 #   3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966
 import csv
 import io
+import logging
 import math
 import os
 import statistics
@@ -30,6 +31,8 @@ from typing import Optional
 
 import forecasting
 import ai_assistant
+
+logger = logging.getLogger("npedata")
 
 app = FastAPI(
     title="Nigerian Public Economic Data API",
@@ -1571,7 +1574,11 @@ def ask_the_data(request: Request, body: AskRequest):
 
     ids = ai_assistant.match_indicators(body.question, INDICATORS)
     if not ids:
-        ids = [i for i in ("inflation", "exchange_rate", "gdp", "fx_reserves", "interest_rate")
+        # Fallback context when nothing matched. Must be real indicator IDs
+        # (audit #133: "gdp"/"interest_rate" are not keys in INDICATORS --
+        # they're "gdp_growth"/"mpr" -- so the old list silently gave the
+        # model no GDP or policy-rate context for unmatched questions).
+        ids = [i for i in ("inflation", "exchange_rate", "gdp_growth", "fx_reserves", "mpr")
                if i in INDICATORS]
 
     context = {"available_indicator_count": len(INDICATORS), "indicators": {}}
@@ -1593,7 +1600,11 @@ def ask_the_data(request: Request, body: AskRequest):
             api_key=os.environ["ANTHROPIC_API_KEY"],
         )
     except Exception as exc:  # network / API error
-        raise HTTPException(status_code=502, detail=f"AI request failed: {exc}")
+        # Never surface the upstream provider's error text to callers (audit
+        # #137: it leaked the Anthropic billing state -- "credit balance too
+        # low" -- to anonymous callers). Log server-side, return generic.
+        logger.warning("AI request to Anthropic failed: %s", exc)
+        raise HTTPException(status_code=502, detail="AI request failed upstream. Please retry shortly.")
 
     response = {
         "question": body.question,

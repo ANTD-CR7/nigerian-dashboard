@@ -552,8 +552,8 @@ const SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
 const H   = { apikey: KEY, Authorization: 'Bearer ' + KEY };
 async function sb(indicator, extra) {
-  const r = await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, { headers: H });
-  return (await r.json()).map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
+  const rows = await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, H);
+  return rows.map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
 }
 
 function fmt(d) {
@@ -668,7 +668,7 @@ function drawHeroLine(fx) {
   setTimeout(function () { svg.classList.add('done'); }, 2500);
 }
 
-async function loadData(start = '2020-01-01', end = '2026-12-31') {
+async function loadData(start = '2020-01-01', end = npeTodayISO()) {
  try {
   const df = `&obs_date=gte.${start}&obs_date=lte.${end}`;
   const [gdp, inf, fx, mpr, resData] = await Promise.all([
