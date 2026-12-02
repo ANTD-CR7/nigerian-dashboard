@@ -39,6 +39,12 @@
   .brief-head-meta { font-family: var(--font-mono); font-size: 0.66rem; color: var(--slate); margin-top: 6px; }
   @media print {
     body { background: #fff !important; color: #111 !important; }
+    /* Audit #134: .reveal elements start at opacity:0 until scrolled into
+       view; printing right after loading the page (without first
+       scrolling through the whole briefing) would print everything below
+       the fold as blank. Print is a "show the whole document" context, so
+       force every section visible regardless of scroll state. */
+    .reveal { opacity: 1 !important; transform: none !important; }
     .navbar, .mobile-menu, .footer-wave-wrap, footer, .ops-card, .back-to-top, .scroll-progress,
     .nav-search, .view-toggle, .btn-chart-tool, #brief-actions, .page-hero { display: none !important; }
     .chart-card { background: #fff !important; border: 1px solid #ddd !important; box-shadow: none !important; }
