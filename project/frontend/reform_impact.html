@@ -133,7 +133,7 @@
   <div class="chart-card reveal">
     <div class="chart-card-title">See it charted</div>
     <p class="chart-context">Open a full briefing with all five indicators charted across the whole period, the reform date marked, and citations — generated live, ready to print or share.</p>
-    <a class="btn-chart-tool" id="ri-briefing-link" href="briefing.html?ids=inflation,exchange_rate,fx_reserves,mpr,gdp_growth&from=2020-01-01&to=2026-12-31" style="display:inline-block;text-decoration:none;">Open in Briefing Studio →</a>
+    <a class="btn-chart-tool" id="ri-briefing-link" href="briefing.html?ids=inflation,exchange_rate,fx_reserves,mpr,gdp_growth&from=2020-01-01" style="display:inline-block;text-decoration:none;">Open in Briefing Studio →</a>
   </div>
 
 </div></main>
@@ -154,8 +154,7 @@
     {id:'gdp_growth',label:'GDP Growth Rate',unit:'Percent (%)'}
   ];
   function series(id){
-    return fetch(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc',{headers:H})
-      .then(function(r){return r.json();})
+    return npeFetchAll(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc',H)
       .then(function(rows){return rows.map(function(x){return {obs_date:x.obs_date,value:parseFloat(x.value)};});});
   }
   function avg(arr){return arr.length?arr.reduce(function(a,b){return a+b;},0)/arr.length:null;}
