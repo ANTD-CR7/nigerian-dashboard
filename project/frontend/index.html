@@ -830,19 +830,23 @@ async function loadAnalytics() {
 }
 
 async function loadCoverage() {
+  // Audit #57: the old fallback was the string '12,100' (with a comma), so
+  // Number(fallback).toLocaleString() rendered the literal text "NaN"
+  // whenever the API didn't return a parseable count. Show "—" instead of
+  // a fabricated number when the real total isn't available.
   try {
     const r = await fetch(`${SB}/observations?select=count`, { headers: { ...H, Prefer: 'count=exact' } });
-    const total = r.headers.get('content-range')?.split('/')?.[1] || '12,100';
-    document.getElementById('coverage-total').textContent = Number(total).toLocaleString();
-    document.getElementById('coverage-indicators').textContent = '122';
-    document.getElementById('coverage-sources').textContent = 'CBN, NBS, WB';
-    document.getElementById('coverage-window').textContent = '1960 – Apr 2026';
+    const raw = r.headers.get('content-range')?.split('/')?.[1];
+    const total = raw && raw !== '*' ? Number(raw) : null;
+    document.getElementById('coverage-total').textContent = Number.isFinite(total) ? total.toLocaleString() : '—';
   } catch (err) {
-    document.getElementById('coverage-total').textContent = '12,100';
-    document.getElementById('coverage-indicators').textContent = '122';
-    document.getElementById('coverage-sources').textContent = 'CBN, NBS, WB';
-    document.getElementById('coverage-window').textContent = '1960 – Apr 2026';
+    document.getElementById('coverage-total').textContent = '—';
   }
+  // coverage-indicators/sources/window: static summary figures, not yet
+  // computed live (audit #58 -- a separate, larger task than this NaN fix).
+  document.getElementById('coverage-indicators').textContent = '122';
+  document.getElementById('coverage-sources').textContent = 'CBN, NBS, WB';
+  document.getElementById('coverage-window').textContent = '1960 – Apr 2026';
 }
 
 document.getElementById('refresh-analytics').addEventListener('click', loadAnalytics);

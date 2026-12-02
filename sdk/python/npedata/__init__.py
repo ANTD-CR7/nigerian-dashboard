@@ -49,10 +49,17 @@ class NPEData:
     }
 
     def __init__(self, base_url: str = DEFAULT_BASE, api_key: str | None = None,
-                 timeout: float = 30.0):
+                 timeout: float = 60.0, retries: int = 1):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
+        # Audit #100: the free Render tier this points at by default spins
+        # down on inactivity and can take 50+ seconds to wake back up (its
+        # own dashboard warns of this); 30s was shorter than that worst
+        # case, so the SDK's very first call of the day could time out
+        # through no fault of the caller. One retry covers the common
+        # "first request wakes the dyno, second one is fast" pattern.
         self.timeout = timeout
+        self.retries = max(0, retries)
 
     # ---- low level ------------------------------------------------------- #
     def _get(self, path: str, params: dict | None = None, raw: bool = False):
@@ -65,16 +72,19 @@ class NPEData:
                                                    "User-Agent": f"npedata-python/{__version__}"})
         if self.api_key:
             req.add_header("X-API-Key", self.api_key)
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                body = resp.read().decode("utf-8")
-        except urllib.error.HTTPError as e:
-            raise NPEDataError(f"{e.code} {e.reason} for {url}: {e.read().decode('utf-8', 'ignore')[:200]}")
-        except urllib.error.URLError as e:
-            raise NPEDataError(f"Network error for {url}: {e.reason}")
-        except (TimeoutError, OSError) as e:
-            raise NPEDataError(f"Request failed for {url}: {e}")
-        return body if raw else json.loads(body)
+        last_err = None
+        for attempt in range(self.retries + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    body = resp.read().decode("utf-8")
+                return body if raw else json.loads(body)
+            except urllib.error.HTTPError as e:
+                raise NPEDataError(f"{e.code} {e.reason} for {url}: {e.read().decode('utf-8', 'ignore')[:200]}") from e
+            except urllib.error.URLError as e:
+                last_err = NPEDataError(f"Network error for {url}: {e.reason}")
+            except (TimeoutError, OSError) as e:
+                last_err = NPEDataError(f"Request failed for {url}: {e}")
+        raise last_err
 
     # ---- named series ---------------------------------------------------- #
     def series(self, name: str, start: str | None = None, end: str | None = None) -> dict:

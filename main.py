@@ -24,6 +24,7 @@ from datetime import date, datetime, timezone
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from supabase import Client, create_client
 
@@ -1182,25 +1183,35 @@ def hypermedia(request: Request, self_path: str, related=None, indicator: str = 
     return out
 
 
+def _registered_api_v1_paths() -> list[str]:
+    """Derived from the actual registered routes (audit #50): a hand-
+    maintained literal here drifted out of sync with reality three ways at
+    once (root said 17, docs said 15, there were really 28 routes/26 unique
+    paths) and nothing caught it. This can't drift -- it IS the routes."""
+    return sorted({r.path for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/v1")})
+
+
 @app.get("/")
 @app.head("/")
 def root(request: Request):
     return {
         "name": "Nigerian Public Economic Data API",
-        "version": "1.0.0",
+        "version": app.version,
         "docs": "/docs",
         "dashboard": "https://antd-cr7.github.io/nigerian-dashboard",
-        "endpoints": [
-            "/api/v1/summary", "/api/v1/gdp", "/api/v1/inflation", "/api/v1/exchange-rate",
-            "/api/v1/interest-rate", "/api/v1/fx-reserves", "/api/v1/currency-circulation",
-            "/api/v1/nfem", "/api/v1/multicurrency", "/api/v1/gdp-sectors",
-            "/api/v1/cbn-balance-sheet", "/api/v1/analytics", "/api/v1/analytics/{indicator_id}",
-            "/api/v1/coverage", "/api/v1/export/{indicator_id}", "/api/v1/reconcile",
-            "/api/v1/reconcile/{concept}",
-        ],
+        "endpoints": _registered_api_v1_paths(),
         "data_writes_enabled": WRITES_ACTUALLY_ENABLED,
         "_links": hypermedia(request, "/", related=list(API_LINKS)),
     }
+
+
+@app.get("/api/v1")
+def api_v1_index(request: Request):
+    """about.html and other docs link here as the API's base URL (audit
+    #51/#104); it previously 404'd since no route existed at this exact
+    path. Returns the same index as root(), not a redirect, so the link
+    itself resolves to something useful."""
+    return root(request)
 
 
 LLMS_TXT = """# NPEDATA — Nigerian Public Economic Data Aggregation and Analytics Platform with Open API
@@ -1304,7 +1315,11 @@ def get_nfem(request: Request, start: str | None = Query(default="2024-12-01"), 
         "total_turnover": "nfem_total_turnover", "interbank_turnover": "nfem_interbank_turnover",
     }
     fetched = fetch_parallel(list(fields.values()), start, end)
-    return {**{k: fetched[v] for k, v in fields.items()}, "unit": "NGN per USD", "source": "CBN NFEM",
+    # Audit #124: every field used to be blanket-labelled "NGN per USD",
+    # which is wrong for deals_count (a count) and turnover (plain USD).
+    # Per-field units come from INDICATORS so this can't drift again.
+    units = {k: INDICATORS[v]["unit"] for k, v in fields.items()}
+    return {**{k: fetched[v] for k, v in fields.items()}, "units": units, "source": "CBN NFEM",
             "_links": hypermedia(request, "/api/v1/nfem", indicator="nfem_closing", related=["exchange_rate", "multicurrency", "coverage"])}
 
 

@@ -109,6 +109,15 @@ const CUR=['usd','gbp','eur','cny','chf','zar','aed','sar','sdr','cfa','waua'];
 const CURRENCY_NAMES={usd:'US Dollar',gbp:'British Pound',eur:'Euro',cny:'Chinese Yuan',chf:'Swiss Franc',zar:'South African Rand',aed:'UAE Dirham',sar:'Saudi Riyal',sdr:'Special Drawing Rights',cfa:'CFA Franc',waua:'West African Unit of Account'};
 let RATES={};
 function fv(v){return v!=null?Number(v).toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2}):'-';}
+// Audit #63: a fixed 2 decimal places rounds any sub-1 result (e.g. 1 NGN
+// in USD, ~0.00067) to the useless "0.00". Scale precision to magnitude
+// instead -- small amounts need more decimals to show anything at all.
+function fvResult(v){
+  if(v==null||!isFinite(v))return '-';
+  const n=Number(v), abs=Math.abs(n);
+  const digits=abs===0?2:abs<0.01?6:abs<1?4:2;
+  return n.toLocaleString('en-NG',{minimumFractionDigits:digits,maximumFractionDigits:digits});
+}
 function populateSelects(){
   const fromSel=document.getElementById('conv-from'),toSel=document.getElementById('conv-to');
   const ngnOpt='<option value="ngn">NGN — Nigerian Naira</option>';
@@ -127,8 +136,8 @@ function convert(){
   const result=ngnAmount/toRate;
   const fromLabel=from==='ngn'?'NGN':from.toUpperCase();
   const toLabel=to==='ngn'?'NGN':to.toUpperCase();
-  document.getElementById('conv-result').textContent=`${fv(amount)} ${fromLabel} = ${fv(result)} ${toLabel}`;
-  let detail=`1 ${fromLabel} = ${fv(toRate?fromRate/toRate:0)} ${toLabel} (central rate)`;
+  document.getElementById('conv-result').textContent=`${fv(amount)} ${fromLabel} = ${fvResult(result)} ${toLabel}`;
+  let detail=`1 ${fromLabel} = ${fvResult(toRate?fromRate/toRate:0)} ${toLabel} (central rate)`;
   if(from!=='ngn'&&RATES[from]){const r=RATES[from];detail+=` · ${from.toUpperCase()} spread — Buying: NGN ${fv(r.buying.value)} · Selling: NGN ${fv(r.selling.value)}`;}
   else if(to!=='ngn'&&RATES[to]){const r=RATES[to];detail+=` · ${to.toUpperCase()} spread — Buying: NGN ${fv(r.buying.value)} · Selling: NGN ${fv(r.selling.value)}`;}
   document.getElementById('conv-detail').textContent=detail;
