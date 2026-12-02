@@ -1,0 +1,27 @@
+# Real, header-level clickjacking defense for the Cloudflare Pages mirror of
+# this site (npedata.pages.dev) -- same rationale as netlify.toml at the repo
+# root. GitHub Pages (antd-cr7.github.io), this project's canonical URL,
+# cannot set custom response headers on its own *.github.io domain at all, so
+# shared.js carries a client-side frame-busting fallback there instead. Both
+# Netlify and Cloudflare Pages support real headers via a file like this one,
+# so this is a real fix on this mirror, not the client-side fallback.
+#
+# Only CSP's frame-ancestors is set, not the legacy X-Frame-Options header:
+# it's supported by every current browser and enforced ahead of
+# X-Frame-Options when both are present -- but X-Frame-Options has no "allow
+# everyone" value, and (unlike netlify.toml) Cloudflare Pages JOINS a header
+# set by multiple matching rules with a comma instead of letting the more
+# specific path override it (https://developers.cloudflare.com/pages/
+# configuration/headers/). For CSP, browsers enforce the INTERSECTION of
+# every comma-joined policy, so a plain /embed.html override would still be
+# silently blocked by the /* rule's 'none'. The "!" line below detaches the
+# header the /* rule already added before this block sets its own value --
+# it must come after the /* rule in file order, since a detach only removes
+# what earlier rules already added.
+
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+
+/embed.html
+  ! Content-Security-Policy
+  Content-Security-Policy: frame-ancestors *
