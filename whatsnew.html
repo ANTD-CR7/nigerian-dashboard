@@ -63,7 +63,7 @@
 
   <div class="chart-card reveal">
     <div class="chart-card-title">📈 Forecasts with a confidence band</div>
-    <p class="chart-context">Every indicator profile now projects the next few periods with a Holt-Winters forecast and a shaded <strong>95% prediction interval</strong> — an honest range, not a single confident line. It even reports the model's own parameters.</p>
+    <p class="chart-context">Every indicator profile now projects the next few periods with a Holt-Winters forecast and a shaded <strong>approximate 95% range</strong> — a heuristic uncertainty band, not a single confident line. It even reports the model's own parameters.</p>
     <a href="analytics.html#profile-card" class="btn-try" style="display:inline-block;text-decoration:none;">Try it on Analytics →</a>
   </div>
 
@@ -106,7 +106,7 @@ api.leadlag("exchange_rate", "inflation")   # does FX lead inflation?</pre>
       <table class="data-table">
         <thead><tr><th>Endpoint</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>/api/v1/forecast/{id}</code></td><td>Holt-Winters forecast with 95% prediction intervals</td></tr>
+          <tr><td><code>/api/v1/forecast/{id}</code></td><td>Holt-Winters forecast with an approximate 95% range</td></tr>
           <tr><td><code>/api/v1/decompose/{id}</code></td><td>Trend / seasonal / residual decomposition</td></tr>
           <tr><td><code>/api/v1/leadlag</code></td><td>Lead/lag cross-correlation between two indicators</td></tr>
           <tr><td><code>/api/v1/ask</code></td><td>Grounded natural-language question answering</td></tr>
