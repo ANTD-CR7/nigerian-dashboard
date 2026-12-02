@@ -1,0 +1,106 @@
+"""Tests for the data validation layer (audit #31)."""
+
+import validation
+
+
+def codes(issues):
+    return {i["code"] for i in issues}
+
+
+def sev(issues, code):
+    return next(i["severity"] for i in issues if i["code"] == code)
+
+
+# ── single-observation checks ────────────────────────────────────────
+
+def test_clean_value_has_no_issues():
+    assert validation.check_observation("inflation", "2026-01-01", 14.0,
+                                        unit="Percent (%)", recent=[20, 18, 16, 15]) == []
+
+
+def test_1000x_unit_error_is_flagged_as_scale_anomaly():
+    # convertible currencies sit ~2.6e10; a value 1000x smaller is a unit error
+    issues = validation.check_observation(
+        "cbn_convertible_currencies", "2026-11-01", 2.6e7,
+        unit="Naira Thousands", recent=[2.60e10, 2.61e10, 2.62e10, 2.63e10])
+    assert "scale_anomaly" in codes(issues)
+    assert sev(issues, "scale_anomaly") == "warn"
+
+
+def test_order_of_magnitude_typo_is_flagged_as_jump():
+    issues = validation.check_observation("mpr", "2026-01-01", 275.0,
+                                          unit="Percent (%)", recent=[27.0, 27.0, 27.5, 27.5])
+    assert "large_jump" in codes(issues)
+
+
+def test_small_in_range_error_is_not_detectable():
+    # Honest limitation: 26.75 vs a true 27.5 can't be caught without a 2nd source
+    assert validation.check_observation("mpr", "2026-01-01", 26.75,
+                                        unit="Percent (%)", recent=[27.0, 27.0, 27.5, 27.5]) == []
+
+
+def test_out_of_range_percent_flagged():
+    issues = validation.check_observation("inflation", "2026-01-01", 5000.0,
+                                          unit="Percent (%)", recent=[20, 21, 22, 23])
+    assert "above_range" in codes(issues)
+
+
+def test_zero_and_negative_fx_rate_flagged():
+    assert "zero_sentinel" in codes(
+        validation.check_observation("exchange_rate", "2026-01-01", 0.0, unit="Naira per USD",
+                                     recent=[1500, 1510, 1520, 1530]))
+    assert "below_range" in codes(
+        validation.check_observation("exchange_rate", "2026-01-01", -5.0, unit="Naira per USD",
+                                     recent=[1500, 1510, 1520, 1530]))
+
+
+def test_future_date_is_an_error():
+    issues = validation.check_observation("inflation", "2099-01-01", 20.0, unit="Percent (%)")
+    assert "date_future" in codes(issues)
+    assert sev(issues, "date_future") == "error"
+
+
+def test_nonfinite_is_an_error():
+    assert "value_not_finite" in codes(
+        validation.check_observation("inflation", "2026-01-01", float("inf"), unit="Percent (%)"))
+
+
+def test_legit_fx_reform_move_is_not_flagged():
+    # ~95% move is below the jump threshold -- real data must not be blocked
+    assert validation.check_observation("exchange_rate", "2023-07-01", 900.0, unit="Naira per USD",
+                                        recent=[461, 460, 462, 461]) == []
+
+
+def test_strict_promotes_warnings_to_errors():
+    issues = validation.check_observation("inflation", "2026-01-01", 5000.0,
+                                          unit="Percent (%)", recent=[20, 21, 22, 23], strict=True)
+    assert all(i["severity"] == "error" for i in issues)
+
+
+# ── batch ─────────────────────────────────────────────────────────────
+
+def test_validate_batch_splits_accepted_flagged_rejected():
+    rows = [
+        {"indicator_id": "mpr", "obs_date": "2025-01-01", "value": 27.0, "source": "CBN"},
+        {"indicator_id": "mpr", "obs_date": "2025-02-01", "value": 27.5, "source": "CBN"},
+        {"indicator_id": "mpr", "obs_date": "2025-03-01", "value": 27.5, "source": "CBN"},
+        {"indicator_id": "mpr", "obs_date": "2025-04-01", "value": 2750.0, "source": "CBN"},  # typo
+        {"indicator_id": "mpr", "obs_date": "2099-01-01", "value": 27.0, "source": "CBN"},    # future
+    ]
+    accepted, flagged, rejected, report = validation.validate_batch(rows, units={"mpr": "Percent (%)"})
+    assert report["accepted"] == 3
+    assert report["flagged"] == 1 and flagged[0]["value"] == 2750.0
+    assert report["rejected"] == 1 and rejected[0]["value"] == 27.0  # the future-dated one
+
+
+def test_second_source_cross_check():
+    assert validation.check_against_source(27.0, 27.0) is None
+    assert validation.check_against_source(27.0, 20.1) is not None  # beyond 2% tolerance
+
+
+# ── range helper ──────────────────────────────────────────────────────
+
+def test_range_for_unit():
+    assert validation.range_for_unit("Percent (%)") == (-100.0, 1000.0)
+    assert validation.range_for_unit("Naira per USD")[0] == 0.0
+    assert validation.range_for_unit("Naira Thousands") is None  # amounts unbounded (scale check guards)

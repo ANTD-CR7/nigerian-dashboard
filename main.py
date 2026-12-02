@@ -31,6 +31,7 @@ from typing import Optional
 
 import forecasting
 import ai_assistant
+import validation
 
 logger = logging.getLogger("npedata")
 
@@ -1697,13 +1698,18 @@ def append_observation(request: Request, payload: ObservationIn, commit: bool = 
 async def validate_csv(
     request: Request,
     indicator_id: str = Form(...),
+    strict: bool = Form(default=False),
     file: UploadFile = File(...),
 ):
     """The platform's Validation Layer exposed as a service: returns a
-    per-row verdict report (valid / rejected + reasons) for any uploaded
-    CSV and NEVER writes — unlike /ingest/csv it does not stop at the
-    first bad row, so callers see everything wrong with a file at once."""
+    per-row verdict report for any uploaded CSV and NEVER writes. Beyond
+    format/finiteness/future-date/duplicate checks, it runs the plausibility
+    layer (audit #31): unit-aware range, 1000x unit/scale anomalies, and large
+    jumps versus the series so far. Rows with an error are "rejected"; rows
+    that are writable but suspicious are "valid" with a non-empty `warnings`
+    list. strict=true promotes warnings to rejections."""
     require_indicator(indicator_id)
+    unit = INDICATORS.get(indicator_id, {}).get("unit")
     content = await file.read()
     try:
         text = content.decode("utf-8-sig")
@@ -1714,43 +1720,55 @@ async def validate_csv(
     if not reader.fieldnames or "obs_date" not in reader.fieldnames or "value" not in reader.fieldnames:
         raise HTTPException(status_code=400, detail="CSV must contain obs_date and value columns.")
 
-    rows, seen_dates, valid_count = [], set(), 0
+    rows, seen_dates, recent, valid_count, flagged_count = [], set(), [], 0, 0
     for row_number, row in enumerate(reader, start=2):
         raw_date = (row.get("obs_date") or "").strip()
         raw_value = str(row.get("value") or "").strip().replace(",", "")
-        problems = []
-        obs_date = None
-        value = None
+        errors, warnings = [], []
+        obs_date = value = None
         try:
             obs_date = datetime.strptime(raw_date, "%Y-%m-%d").date()
         except ValueError:
-            problems.append("obs_date must be an ISO date (YYYY-MM-DD)")
+            errors.append("obs_date must be an ISO date (YYYY-MM-DD)")
         try:
             value = float(raw_value)
             if not math.isfinite(value):
                 value = None
-                problems.append("value must be a finite number (NaN/Infinity rejected)")
+                errors.append("value must be a finite number (NaN/Infinity rejected)")
         except ValueError:
-            problems.append("value must be numeric")
+            errors.append("value must be numeric")
+        if obs_date and obs_date.isoformat() in seen_dates:
+            errors.append("duplicate obs_date within this file")
         if obs_date:
-            if obs_date > date.today():
-                problems.append("obs_date is in the future")
-            if obs_date.isoformat() in seen_dates:
-                problems.append("duplicate obs_date within this file")
             seen_dates.add(obs_date.isoformat())
-        if problems:
-            rows.append({"row": row_number, "status": "rejected", "reasons": problems,
+
+        # Plausibility layer — only when we have a usable value+date.
+        if value is not None and obs_date is not None:
+            for issue in validation.check_observation(
+                indicator_id, obs_date, value, unit=unit, recent=recent, strict=strict,
+            ):
+                (errors if issue["severity"] == "error" else warnings).append(issue["message"])
+
+        if errors:
+            rows.append({"row": row_number, "status": "rejected", "reasons": errors,
+                         "warnings": warnings,
                          "input": {"obs_date": raw_date, "value": raw_value}})
         else:
             valid_count += 1
-            rows.append({"row": row_number, "status": "valid",
+            if warnings:
+                flagged_count += 1
+            recent.append(value)
+            rows.append({"row": row_number, "status": "valid", "warnings": warnings,
                          "normalized": {"indicator_id": indicator_id, "obs_date": obs_date.isoformat(),
                                         "value": round(value, 4)}})
 
     return {
         "indicator_id": indicator_id,
+        "unit": unit,
+        "strict": strict,
         "rows_total": len(rows),
         "rows_valid": valid_count,
+        "rows_flagged": flagged_count,
         "rows_rejected": len(rows) - valid_count,
         "written_to_database": False,
         "note": "Validation report only — this endpoint never writes to the live database.",
@@ -1765,9 +1783,18 @@ async def ingest_csv(
     indicator_id: str = Form(...),
     source: str = Form(default="UPLOAD"),
     commit: bool = Form(default=False),
+    strict: bool = Form(default=False),
     file: UploadFile = File(...),
 ):
+    """Ingest a CSV, running the full validation layer (audit #31) first. The
+    whole file is validated before anything is written: if any row has an
+    error (bad format, future date, in-file duplicate, or -- in strict mode --
+    a plausibility warning), the upload is rejected with a per-row reason list
+    and nothing is written. Otherwise the rows are written, with any
+    plausibility warnings reported alongside. Error messages never echo the
+    raw row back (audit #33)."""
     require_indicator(indicator_id)
+    unit = INDICATORS.get(indicator_id, {}).get("unit")
     content = await file.read()
     try:
         text = content.decode("utf-8-sig")
@@ -1778,24 +1805,64 @@ async def ingest_csv(
     if not reader.fieldnames or "obs_date" not in reader.fieldnames or "value" not in reader.fieldnames:
         raise HTTPException(status_code=400, detail="CSV must contain obs_date and value columns.")
 
-    stored = []
+    good, bad, seen_dates, recent, warned = [], [], set(), [], 0
     for row_number, row in enumerate(reader, start=2):
+        raw_date = (row.get("obs_date") or "").strip()
+        raw_value = str(row.get("value") or "").strip().replace(",", "")
+        errors, warnings = [], []
+        obs_date = value = None
         try:
-            payload = ObservationIn(
-                indicator_id=indicator_id,
-                obs_date=datetime.strptime(row["obs_date"].strip(), "%Y-%m-%d").date(),
-                value=float(str(row["value"]).replace(",", "").strip()),
-                source=(row.get("source") or source).strip()[:20],
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Invalid row {row_number}: {row}") from exc
-        stored.append(store_observation(payload, commit=commit))
+            obs_date = datetime.strptime(raw_date, "%Y-%m-%d").date()
+        except ValueError:
+            errors.append("obs_date must be an ISO date (YYYY-MM-DD)")
+        try:
+            value = float(raw_value)
+            if not math.isfinite(value):
+                value = None
+                errors.append("value must be finite")
+        except ValueError:
+            errors.append("value must be numeric")
+        if obs_date and obs_date.isoformat() in seen_dates:
+            errors.append("duplicate obs_date within this file")
+        if obs_date:
+            seen_dates.add(obs_date.isoformat())
+        if value is not None and obs_date is not None:
+            for issue in validation.check_observation(
+                indicator_id, obs_date, value, unit=unit, recent=recent, strict=strict,
+            ):
+                (errors if issue["severity"] == "error" else warnings).append(issue["message"])
+        if errors:
+            bad.append({"row": row_number, "reasons": errors})  # never echo the raw row (#33)
+        else:
+            recent.append(value)
+            if warnings:
+                warned += 1
+            good.append((obs_date, value, (row.get("source") or source).strip()[:20], warnings))
+
+    if bad:
+        raise HTTPException(status_code=422, detail={
+            "message": "Upload rejected by the validation layer; nothing was written.",
+            "rows_rejected": len(bad), "problems": bad[:200],
+            "hint": "Fix the rows above, or call /api/v1/validate/csv for the full report. "
+                    "Use strict=false to allow plausibility-warned rows.",
+        })
+
+    stored = []
+    for obs_date, value, src, warnings in good:
+        result = store_observation(
+            ObservationIn(indicator_id=indicator_id, obs_date=obs_date, value=value, source=src),
+            commit=commit,
+        )
+        if warnings:
+            result = {**result, "warnings": warnings}
+        stored.append(result)
 
     return {
-        "message": "CSV file normalized successfully.",
+        "message": "CSV validated and normalized successfully.",
         "write_enabled": WRITES_ACTUALLY_ENABLED,
         "indicator_id": indicator_id,
         "rows_processed": len(stored),
+        "rows_flagged": warned,
         "rows_committed": sum(1 for row in stored if row.get("committed")),
         "rows": stored,
         "_links": hypermedia(request, "/api/v1/ingest/csv", indicator=indicator_id, related=["coverage"]),
