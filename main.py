@@ -812,6 +812,20 @@ def _resolve_end(end):
     return end if end is not None else date.today().isoformat()
 
 
+def _resolve_start(start):
+    """None means "from the beginning of whatever exists" (audit #123):
+    /api/v1/export/{id} defaulted start to a single universal 2020-01-01
+    for all 493 indicators, even ones whose real history goes back to
+    1960/1981/2002/2005 -- so the site's own "Download CSV" buttons, which
+    never pass ?start=, silently truncated most of the historical data on
+    the exact pages they sit on (e.g. financial_statement.html advertises
+    "1960-2012" data whose CSV export came back empty, since 2020-01-01 is
+    after that entire range). Mirrors _resolve_end's None-means-unbounded
+    pattern, using validation.py's own earliest-plausible-date sentinel
+    rather than inventing a second one."""
+    return start if start is not None else validation.MIN_PLAUSIBLE_DATE.isoformat()
+
+
 def fetch(indicator_id, start="2020-01-01", end=None):
     end = _resolve_end(end)
     key = ("series", indicator_id, start, end)
@@ -1009,8 +1023,27 @@ def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
         }
 
     latest_date = datetime.strptime(latest_point["obs_date"], "%Y-%m-%d").date()
-    prior_year_date = latest_date.replace(year=latest_date.year - 1).isoformat()
-    prior_year = next((point for point in points if point["obs_date"] == prior_year_date), None)
+    try:
+        prior_year_target = latest_date.replace(year=latest_date.year - 1)
+    except ValueError:
+        # Audit #41: Feb 29 has no same-day match in a non-leap prior year
+        # -- .replace() raised ValueError here, turning into an unhandled
+        # 500. Fall back to Feb 28, same convention used for leap-day
+        # anniversaries generally.
+        prior_year_target = latest_date.replace(month=2, day=28, year=latest_date.year - 1)
+    # Audit #41: an exact string match on the one-year-prior date went
+    # empty for any series without an observation on that literal day
+    # (daily series skip weekends/holidays, so the date a year ago often
+    # isn't a trading day at all). Use the nearest observation within a
+    # week instead -- still "one year ago", not a different season, and
+    # narrower than a monthly series' own ~30-day spacing so it can't
+    # accidentally match an adjacent month.
+    candidates = []
+    for point in points:
+        delta_days = abs((datetime.strptime(point["obs_date"], "%Y-%m-%d").date() - prior_year_target).days)
+        if delta_days <= 7:
+            candidates.append((delta_days, point))
+    prior_year = min(candidates, key=lambda pair: pair[0])[1] if candidates else None
     yoy_change = None
     if prior_year:
         change = latest_point["value"] - prior_year["value"]
@@ -1381,6 +1414,15 @@ def get_analytics(request: Request):
     common = sorted(set(inf_map) & set(fx_map))
     inf_vals = [inf_map[d] for d in common]
     fx_vals = [fx_map[d] for d in common]
+    # Audit #45: no overlapping dates crashed with an unhandled 500 (max()
+    # on an empty list) instead of a graceful response.
+    if not common:
+        return {
+            "pearson_correlation": None,
+            "message": "No overlapping dates between inflation and exchange_rate for this period.",
+            "source": "CBN, NBS",
+            "_links": hypermedia(request, "/api/v1/analytics", related=["inflation", "exchange_rate", "coverage"]),
+        }
     r = 0.0
     if len(common) > 1:
         mi = statistics.mean(inf_vals)
@@ -1388,13 +1430,20 @@ def get_analytics(request: Request):
         num = sum((a - mi) * (b - mf) for a, b in zip(inf_vals, fx_vals, strict=False))
         den = (sum((a - mi) ** 2 for a in inf_vals) * sum((b - mf) ** 2 for b in fx_vals)) ** 0.5
         r = round(num / den, 4) if den else 0.0
+    # Audit #45: this always said "strong positive" regardless of the
+    # actual computed r -- the wording below is derived from r itself
+    # (same strength/direction thresholds compare.html already uses:
+    # |r|>0.8 strong, >0.5 moderate, else weak).
+    r_abs = abs(r)
+    strength = "strong" if r_abs > 0.8 else "moderate" if r_abs > 0.5 else "weak"
+    direction = "positive" if r >= 0 else "negative"
     return {
         "pearson_correlation": {
             "r": r,
             "variables": ["headline_inflation", "ngn_usd_exchange_rate"],
-            "period": f"{common[0]} to {common[-1]}" if common else "N/A",
+            "period": f"{common[0]} to {common[-1]}",
             "n": len(common),
-            "interpretation": f"A Pearson r of {r} indicates a strong positive association between headline inflation and the NGN/USD rate over this period, consistent with the June 2023 FX reform coinciding with the 2023-2024 inflation surge. Correlation does not by itself establish causation.",
+            "interpretation": f"A Pearson r of {r} indicates a {strength} {direction} association between headline inflation and the NGN/USD rate over this period. Correlation does not by itself establish causation.",
         },
         "inflation_peak": {"value": max(inf_vals), "date": common[inf_vals.index(max(inf_vals))]},
         "exchange_rate_peak": {"value": max(fx_vals), "date": common[fx_vals.index(max(fx_vals))]},
@@ -1642,7 +1691,15 @@ def ask_the_data(request: Request, body: AskRequest):
 
 
 @app.get("/api/v1/coverage")
-def get_coverage(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
+def get_coverage(request: Request, start: str | None = Query(default=None), end: str | None = Query(default=None)):
+    # Audit #49: a 2020-01-01 default undercounted total_observations by
+    # roughly 3x against the live database (confirmed: this endpoint
+    # reported ~122,500 when the real total across all history is
+    # 356,000+), since many indicators' real history starts well before
+    # 2020 (CBN financials to 1960, GDP sectors to 1981, etc.). A coverage
+    # endpoint's whole purpose is reporting how much data actually exists,
+    # so it must default to the full history, not an arbitrary window.
+    start = _resolve_start(start)
     end = _resolve_end(end)  # echoed in the response below -- must be the resolved date, not None
     indicators = []
     total_observations = 0
@@ -1682,8 +1739,9 @@ def get_coverage(request: Request, start: str | None = Query(default="2020-01-01
 
 
 @app.get("/api/v1/export/{indicator_id}")
-def export_indicator_csv(request: Request, indicator_id: str, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
+def export_indicator_csv(request: Request, indicator_id: str, start: str | None = Query(default=None), end: str | None = Query(default=None)):
     require_indicator(indicator_id)
+    start = _resolve_start(start)
     rows = fetch(indicator_id, start, end)
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=["indicator_id", "obs_date", "value", "source"])

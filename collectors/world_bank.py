@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 import urllib.request
 
@@ -41,7 +42,11 @@ class WorldBankConnector(Connector):
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def fetch(self, start_year: int = 2010, end_year: int = 2026):
+    def fetch(self, start_year: int = 2010, end_year: int | None = None):
+        # Audit #91: a hardcoded 2026 silently stopped collecting any new
+        # World Bank data from 2027 onward -- runner.py calls fetch() with
+        # no args, so every scheduled run relied entirely on this default.
+        end_year = end_year if end_year is not None else datetime.date.today().year
         for code, (iid, _name) in INDICATORS.items():
             url = BASE.format(code=code, start=start_year, end=end_year)
             try:

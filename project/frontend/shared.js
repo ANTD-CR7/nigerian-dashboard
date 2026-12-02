@@ -713,8 +713,22 @@ function npeStats(series) {
   var slope = den ? num / den : 0, intercept = mean - slope * xm;
   var trendCorr = (den && varSum) ? num / Math.sqrt(den * varSum) : 0;
   var latest = pts[n - 1], prev = n > 1 ? pts[n - 2] : null;
-  var pyKey = (parseInt(latest.obs_date.slice(0, 4)) - 1) + latest.obs_date.slice(4);
-  var py = pts.find(function (d) { return d.obs_date === pyKey; });
+  // Audit #99: an exact string match on "year-1" + the rest of the date
+  // went empty for any series without an observation on that literal day
+  // -- daily series skip weekends/holidays, so the date a year ago often
+  // isn't a trading day at all. Use the nearest observation within a week
+  // instead (same fix as main.py's analytics_for, audit #41): still "one
+  // year ago", narrower than a monthly series' own ~30-day spacing so it
+  // can't accidentally match an adjacent month. new Date() normalizes an
+  // out-of-range day (e.g. Feb 29 in a non-leap target year) on its own,
+  // so no separate leap-day handling is needed here.
+  var latestD = new Date(latest.obs_date + 'T00:00:00Z');
+  var pyTarget = new Date(Date.UTC(latestD.getUTCFullYear() - 1, latestD.getUTCMonth(), latestD.getUTCDate()));
+  var py = null, pyDiff = Infinity;
+  pts.forEach(function (d) {
+    var diff = Math.abs(new Date(d.obs_date + 'T00:00:00Z') - pyTarget) / 86400000;
+    if (diff <= 7 && diff < pyDiff) { py = d; pyDiff = diff; }
+  });
   return {
     n: n, pts: pts, vals: vals, mean: mean, std: std, slope: slope, intercept: intercept, trendCorr: trendCorr,
     latest: latest, prev: prev,
