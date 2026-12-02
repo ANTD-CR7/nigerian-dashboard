@@ -881,6 +881,8 @@ def require_concept(concept: str):
     describing the same real-world concept via indicators.concept. Manually
     curated, never inferred -- ambiguity tolerance here is zero."""
     rows = supabase.table("indicators").select("id,name,source").eq("concept", concept).execute().data
+    for row in rows:
+        row["frequency"] = INDICATORS.get(row["id"], {}).get("frequency")
     if not rows:
         known_rows = supabase.table("indicators").select("concept").execute().data
         known = sorted({r["concept"] for r in known_rows if r["concept"]})
@@ -1369,9 +1371,17 @@ def get_multicurrency(request: Request, currency: str | None = Query(default=Non
 
 @app.get("/api/v1/gdp-sectors")
 def get_gdp_sectors(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
+    """Audit #127: this only ever served 7 of what's now 57 real-GDP-by-
+    sector series (/api/v1/gdp-real has the full, current breakdown this
+    was one-time-seeded from). Kept for existing callers rather than
+    removed -- a public, documented API endpoint disappearing is its own
+    kind of breaking change -- but now says so in its own response
+    instead of silently staying the only thing a new caller ever finds."""
     sectors = ["gdp_agriculture", "gdp_industry", "gdp_services", "gdp_manufacturing", "gdp_telecommunicationsAndInformationServices", "gdp_construction", "gdp_trade"]
     return {"data": {s: fetch(s, start, end) for s in sectors}, "unit": "Naira Billions, constant prices", "source": "NBS GDP Report",
-            "_links": hypermedia(request, "/api/v1/gdp-sectors", related=["gdp", "coverage"])}
+            "deprecated": True,
+            "deprecation_note": "Only 7 of 57 real-GDP-by-sector series. Use /api/v1/gdp-real for the full, current breakdown.",
+            "_links": hypermedia(request, "/api/v1/gdp-sectors", related=["gdp", "coverage"], extra={"full_breakdown": "/api/v1/gdp-real"})}
 
 
 @app.get("/api/v1/gdp-current-prices")
@@ -1609,7 +1619,8 @@ def reconcile(request: Request, concept: str):
     is their disagreement at every date both published a value -- never a
     winner, never an average."""
     members, rows = reconcile_concept(concept)
-    return {
+    frequencies = sorted({m["frequency"] for m in members if m["frequency"]})
+    response = {
         "concept": concept,
         "indicators": members,
         "n": len(rows),
@@ -1618,6 +1629,23 @@ def reconcile(request: Request, concept: str):
         "source": ", ".join(sorted({m["source"] for m in members})),
         "_links": hypermedia(request, f"/api/v1/reconcile/{concept}", related=["reconcile_index"]),
     }
+    # Audit #126: members can share an obs_date by coincidence of date
+    # convention (e.g. a quarterly NBS figure stored at YYYY-01-01 lands
+    # on the same date as an annual World Bank/IMF figure) without
+    # describing the same real-world period at all -- confirmed live for
+    # gdp_growth_rate (NBS quarterly vs IMF/World Bank annual) and
+    # inflation_rate (NBS monthly vs IMF/World Bank annual). A caller
+    # comparing "disagreement" here without knowing this would be
+    # comparing a quarter's growth to a full year's. Flag it rather than
+    # let it look like a same-period discrepancy.
+    if len(frequencies) > 1:
+        response["frequency_mismatch_warning"] = (
+            f"These indicators do not all report at the same frequency ({', '.join(frequencies)}). "
+            "A shared obs_date does not mean they describe the same real-world period -- e.g. a "
+            "quarterly figure stored on a year's first day can land on the same date as an annual "
+            "figure for that year. Compare with care."
+        )
+    return response
 
 
 class AskRequest(BaseModel):

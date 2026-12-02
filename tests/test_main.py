@@ -2270,6 +2270,42 @@ def test_reconcile_endpoint_returns_divergence(monkeypatch):
     assert body["observations"][0]["spread"]["max_minus_min"] == pytest.approx(5.0)
 
 
+def test_reconcile_warns_on_frequency_mismatch(monkeypatch):
+    """Regression for #126: gdp_growth (NBS, quarterly) and imf_gdp_growth
+    (IMF, annual) share obs_date by coincidence of date convention (both
+    can land on YYYY-01-01) without describing the same real-world period
+    -- a quarter's growth isn't the same thing as a full year's."""
+    indicator_rows = [
+        {"id": "gdp_growth", "name": "GDP Growth Rate", "source": "NBS", "concept": "gdp_growth_rate"},
+        {"id": "imf_gdp_growth", "name": "GDP Growth, Annual (IMF)", "source": "IMF", "concept": "gdp_growth_rate"},
+    ]
+    series = {
+        "gdp_growth": [{"obs_date": "2022-01-01", "value": 3.11}],
+        "imf_gdp_growth": [{"obs_date": "2022-01-01", "value": 4.30}],
+    }
+    client = _client_for_reconcile(monkeypatch, indicator_rows, series)
+    r = client.get("/api/v1/reconcile/gdp_growth_rate")
+    assert r.status_code == 200
+    body = r.json()
+    assert "frequency_mismatch_warning" in body
+    assert "quarterly" in body["frequency_mismatch_warning"]
+    assert "annual" in body["frequency_mismatch_warning"]
+
+
+def test_reconcile_no_warning_when_frequencies_match(monkeypatch):
+    indicator_rows = [
+        {"id": "a", "name": "A", "source": "X", "concept": "same_freq"},
+        {"id": "b", "name": "B", "source": "Y", "concept": "same_freq"},
+    ]
+    series = {
+        "a": [{"obs_date": "2020-01-01", "value": 10.0}],
+        "b": [{"obs_date": "2020-01-01", "value": 11.0}],
+    }
+    client = _client_for_reconcile(monkeypatch, indicator_rows, series)
+    r = client.get("/api/v1/reconcile/same_freq")
+    assert "frequency_mismatch_warning" not in r.json()
+
+
 def test_reconcile_index_groups_concepts(monkeypatch):
     indicator_rows = [
         {"id": "a", "name": "A", "source": "X", "concept": "c1"},
@@ -2775,6 +2811,22 @@ def test_world_bank_connector_end_year_defaults_to_today_not_2026(monkeypatch):
     list(WorldBankConnector().fetch())
     assert seen_urls
     assert all(":2031" in u for u in seen_urls)
+
+
+def test_gdp_sectors_is_marked_deprecated_and_points_to_gdp_real(monkeypatch):
+    """Regression for #127: /api/v1/gdp-sectors only serves 7 of 57 real
+    GDP-by-sector series with no indication a full replacement exists."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: [])
+    client = TestClient(main.app)
+    r = client.get("/api/v1/gdp-sectors")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["deprecated"] is True
+    assert "/api/v1/gdp-real" in body["deprecation_note"]
+    assert body["_links"]["full_breakdown"]["href"].endswith("/api/v1/gdp-real")
 
 
 def test_coverage_defaults_to_full_history_not_2020(monkeypatch):
