@@ -81,11 +81,15 @@ GDP_GROWTH_DATA = [
 # Date: January 1st of each year (annual data)
 # ============================================================
 GDP_USD_DATA = [
-    {"obs_date": "2020-01-01", "value": 432.29, "source": "WB"},
-    {"obs_date": "2021-01-01", "value": 440.78, "source": "WB"},
-    {"obs_date": "2022-01-01", "value": 477.39, "source": "WB"},
-    {"obs_date": "2023-01-01", "value": 362.81, "source": "WB"},
-    {"obs_date": "2024-01-01", "value": 390.00, "source": "WB"},
+    # "World Bank", not "WB" (audit #24): collectors/world_bank.py's
+    # source_label is "World Bank"; this script's short "WB" is the one
+    # inconsistent copy, confirmed live (5 rows with source='WB' alongside
+    # everything else using "World Bank").
+    {"obs_date": "2020-01-01", "value": 432.29, "source": "World Bank"},
+    {"obs_date": "2021-01-01", "value": 440.78, "source": "World Bank"},
+    {"obs_date": "2022-01-01", "value": 477.39, "source": "World Bank"},
+    {"obs_date": "2023-01-01", "value": 362.81, "source": "World Bank"},
+    {"obs_date": "2024-01-01", "value": 390.00, "source": "World Bank"},
 ]
 
 

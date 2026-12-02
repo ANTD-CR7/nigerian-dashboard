@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ai_assistant
 import forecasting
 import main
+from collectors.world_bank import WorldBankConnector
 
 
 def test_add_months_handles_year_rollover():
@@ -209,6 +210,35 @@ def test_analytics_for_year_over_year_change(monkeypatch):
     result = main.analytics_for("inflation", "2023-01-01", "2024-12-31", periods=1)
     assert result["year_over_year_change"]["absolute"] == pytest.approx(5.0)
     assert result["year_over_year_change"]["percent"] == pytest.approx(25.0)
+
+
+def test_analytics_for_yoy_matches_nearest_date_not_exact_string(monkeypatch):
+    """Regression for #41: a daily series with no observation on the exact
+    calendar date a year prior (e.g. that day fell on a weekend/holiday)
+    used to go empty instead of using the closest nearby trading day."""
+    series = [
+        {"obs_date": "2023-06-02", "value": 20.0},  # 2 days off from the target
+        {"obs_date": "2024-06-01", "value": 25.0},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *args, **kwargs: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *args, **kwargs: series)
+    result = main.analytics_for("exchange_rate", "2023-01-01", "2024-12-31", periods=1)
+    assert result["year_over_year_change"] is not None
+    assert result["year_over_year_change"]["comparison_date"] == "2023-06-02"
+
+
+def test_analytics_for_yoy_handles_leap_day_without_500(monkeypatch):
+    """Regression for #41: latest_date.replace(year=...) raised ValueError
+    for a Feb 29 latest date whose prior year isn't a leap year -- an
+    unhandled 500 instead of a graceful fallback to Feb 28."""
+    series = [
+        {"obs_date": "2023-02-28", "value": 10.0},
+        {"obs_date": "2024-02-29", "value": 12.0},  # 2024 is a leap year
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *args, **kwargs: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *args, **kwargs: series)
+    result = main.analytics_for("exchange_rate", "2023-01-01", "2024-12-31", periods=1)  # must not raise
+    assert result["year_over_year_change"]["comparison_date"] == "2023-02-28"
 
 
 def test_analytics_for_refuses_context_on_thin_history(monkeypatch):
@@ -2650,3 +2680,99 @@ def test_api_v1_base_path_no_longer_404s(monkeypatch):
     r = client.get("/api/v1")
     assert r.status_code == 200
     assert r.json()["name"] == "Nigerian Public Economic Data API"
+
+
+def test_api_v1_analytics_no_overlap_returns_graceful_response_not_500(monkeypatch):
+    """Regression for #45: max() on an empty list crashed with an
+    unhandled 500 when inflation and exchange_rate had no shared dates."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    def fake_fetch(indicator_id, start, end):
+        if indicator_id == "inflation":
+            return [{"obs_date": "2020-01-01", "value": 1.0}]
+        return [{"obs_date": "2021-01-01", "value": 2.0}]  # no shared date
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/analytics")
+    assert r.status_code == 200
+    assert r.json()["pearson_correlation"] is None
+
+
+def test_api_v1_analytics_interpretation_matches_actual_sign_and_strength(monkeypatch):
+    """Regression for #45: the interpretation text always said "strong
+    positive" regardless of the actual computed r."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    dates = ["2020-01-01", "2020-02-01", "2020-03-01"]
+    def fake_fetch(indicator_id, start, end):
+        if indicator_id == "inflation":
+            return [{"obs_date": d, "value": v} for d, v in zip(dates, [1, 2, 3], strict=False)]
+        return [{"obs_date": d, "value": v} for d, v in zip(dates, [10, 9, 8], strict=False)]  # inverse -> negative r
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/analytics")
+    body = r.json()["pearson_correlation"]
+    assert body["r"] < 0
+    assert "negative" in body["interpretation"]
+    assert "positive" not in body["interpretation"]
+
+
+def test_world_bank_connector_end_year_defaults_to_today_not_2026(monkeypatch):
+    """Regression for #91: runner.py calls fetch() with no arguments, so a
+    hardcoded end_year=2026 default would silently stop collecting any new
+    World Bank data from 2027 onward."""
+    import collectors.world_bank as wb_module
+    seen_urls = []
+    def fake_get(self, url):
+        seen_urls.append(url)
+        return [{}, []]
+    monkeypatch.setattr(WorldBankConnector, "_get", fake_get)
+    class FakeDate:
+        @staticmethod
+        def today():
+            return date(2031, 6, 1)
+    monkeypatch.setattr(wb_module.datetime, "date", FakeDate)
+    list(WorldBankConnector().fetch())
+    assert seen_urls
+    assert all(":2031" in u for u in seen_urls)
+
+
+def test_coverage_defaults_to_full_history_not_2020(monkeypatch):
+    """Regression for #49: a 2020-01-01 start default undercounted
+    total_observations against the live database by roughly 3x, since
+    many indicators' real history starts well before 2020."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    seen_starts = []
+    def fake_fetch(indicator_id, start, end):
+        seen_starts.append(start)
+        return []
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/coverage")
+    assert r.status_code == 200
+    assert r.json()["start"] == "1900-01-01"
+    assert all(s == "1900-01-01" for s in seen_starts)
+
+
+def test_export_csv_defaults_to_full_history_not_2020(monkeypatch):
+    """Regression for #123: the site's own "Download CSV" buttons never
+    pass ?start=, so export_indicator_csv's old 2020-01-01 default silently
+    truncated every download -- empty for series like financial_statement's
+    1960-2012 data, which is entirely before that cutoff."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    seen = {}
+    def fake_fetch(indicator_id, start, end):
+        seen["start"] = start
+        return []
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/export/cbn_annual_total_assets")
+    assert r.status_code == 200
+    assert seen["start"] == "1900-01-01"
+    assert seen["start"] != "2020-01-01"
