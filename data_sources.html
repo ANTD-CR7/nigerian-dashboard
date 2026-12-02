@@ -217,7 +217,7 @@
       tip.style.display='block';
       tip.style.left=Math.min(e.clientX+14,window.innerWidth-310)+'px';
       tip.style.top=(e.clientY+14)+'px';
-      tip.innerHTML='<strong style="color:#F5F0E8">'+inds[r].name+'</strong><br>'+inds[r].cat+' · '+(Y0+yy)+'<br>'+(c?c+' observation'+(c>1?'s':''):'no data that year');
+      tip.innerHTML='<strong style="color:#F5F0E8">'+npeEsc(inds[r].name)+'</strong><br>'+npeEsc(inds[r].cat)+' · '+(Y0+yy)+'<br>'+(c?c+' observation'+(c>1?'s':''):'no data that year');
     });
     cv.addEventListener('mouseleave',function(){tip.style.display='none';});
   }).catch(function(e){loading.textContent='Could not load the coverage map';console.error(e);});
