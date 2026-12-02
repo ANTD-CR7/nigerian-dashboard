@@ -9,19 +9,74 @@
 # Only CSP's frame-ancestors is set, not the legacy X-Frame-Options header:
 # it's supported by every current browser and enforced ahead of
 # X-Frame-Options when both are present -- but X-Frame-Options has no "allow
-# everyone" value, and (unlike netlify.toml) Cloudflare Pages JOINS a header
-# set by multiple matching rules with a comma instead of letting the more
-# specific path override it (https://developers.cloudflare.com/pages/
-# configuration/headers/). For CSP, browsers enforce the INTERSECTION of
-# every comma-joined policy, so a plain /embed.html override would still be
-# silently blocked by the /* rule's 'none'. The "!" line below detaches the
-# header the /* rule already added before this block sets its own value --
-# it must come after the /* rule in file order, since a detach only removes
-# what earlier rules already added.
+# everyone" value, and embed.html needs a different value than every other
+# page here.
+#
+# This file is read by BOTH Cloudflare Pages and Netlify (both treat a
+# `_headers` file in the publish directory as native config, in addition to
+# netlify.toml), and the two disagree on what happens when two rules match
+# the same request and set the same header: Netlify lets the more specific
+# path REPLACE the general one (confirmed live via netlify.toml's own
+# equivalent rule), but Cloudflare Pages JOINS the values with a comma
+# instead, unless the more specific rule first detaches the header with a
+# Cloudflare-only "!" line -- a directive Netlify doesn't understand and
+# rejects as an invalid header rule. Rather than branch on syntax only one
+# of the two platforms supports, every page other than embed.html is listed
+# explicitly below, so no two rules ever match the same URL on either
+# platform and there is nothing to join, override, or detach.
+#
+# Maintenance: a new HTML page needs its own 'none' block added below (same
+# as every other page here) -- it silently gets NO clickjacking header at
+# all otherwise, since nothing here matches it by default.
 
-/*
+/
+  Content-Security-Policy: frame-ancestors 'none'
+/about.html
+  Content-Security-Policy: frame-ancestors 'none'
+/analytics.html
+  Content-Security-Policy: frame-ancestors 'none'
+/api_docs.html
+  Content-Security-Policy: frame-ancestors 'none'
+/assets_liabilities.html
+  Content-Security-Policy: frame-ancestors 'none'
+/briefing.html
+  Content-Security-Policy: frame-ancestors 'none'
+/compare.html
+  Content-Security-Policy: frame-ancestors 'none'
+/currency_circulation.html
+  Content-Security-Policy: frame-ancestors 'none'
+/currency_converter.html
+  Content-Security-Policy: frame-ancestors 'none'
+/data_sources.html
+  Content-Security-Policy: frame-ancestors 'none'
+/exchange_rate.html
+  Content-Security-Policy: frame-ancestors 'none'
+/financial_statement.html
+  Content-Security-Policy: frame-ancestors 'none'
+/gdp.html
+  Content-Security-Policy: frame-ancestors 'none'
+/index.html
+  Content-Security-Policy: frame-ancestors 'none'
+/inflation.html
+  Content-Security-Policy: frame-ancestors 'none'
+/interest_rate.html
+  Content-Security-Policy: frame-ancestors 'none'
+/multicurrency.html
+  Content-Security-Policy: frame-ancestors 'none'
+/nfem.html
+  Content-Security-Policy: frame-ancestors 'none'
+/playground.html
+  Content-Security-Policy: frame-ancestors 'none'
+/reform_impact.html
+  Content-Security-Policy: frame-ancestors 'none'
+/reserves.html
+  Content-Security-Policy: frame-ancestors 'none'
+/roadmap.html
+  Content-Security-Policy: frame-ancestors 'none'
+/status.html
+  Content-Security-Policy: frame-ancestors 'none'
+/whatsnew.html
   Content-Security-Policy: frame-ancestors 'none'
 
 /embed.html
-  ! Content-Security-Policy
   Content-Security-Policy: frame-ancestors *
