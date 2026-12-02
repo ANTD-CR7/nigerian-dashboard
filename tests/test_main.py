@@ -2604,3 +2604,49 @@ def test_security_headers_skip_csp_on_docs_so_swagger_ui_still_loads(monkeypatch
     assert r.status_code == 200
     assert "content-security-policy" not in r.headers
     assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_root_endpoint_list_and_version_are_derived_not_hardcoded(monkeypatch):
+    """Regression for #50: root(), app.version and api_docs.html used to be
+    three separately hand-maintained copies that all disagreed (17 vs 15 vs
+    the real 28 routes/26 unique paths). root()'s list must come straight
+    from the registered routes, and its version must match app.version."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    client = TestClient(main.app)
+    r = client.get("/")
+    body = r.json()
+    assert body["version"] == main.app.version
+    assert body["endpoints"] == main._registered_api_v1_paths()
+    assert len(body["endpoints"]) >= 20  # sanity: not an empty/stale list
+    assert all(p.startswith("/api/v1") for p in body["endpoints"])
+
+
+def test_nfem_reports_per_field_units_not_one_blanket_label(monkeypatch):
+    """Regression for #124: every /api/v1/nfem field used to be blanket-
+    labelled "NGN per USD", which is wrong for deals_count (a Count) and
+    turnover (plain USD, not a per-USD rate)."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    monkeypatch.setattr(main, "fetch_parallel", lambda ids, start, end: {i: [] for i in ids})
+    client = TestClient(main.app)
+    r = client.get("/api/v1/nfem")
+    assert r.status_code == 200
+    units = r.json()["units"]
+    assert units["closing"] == "Naira per USD"
+    assert units["deals_count"] == "Count"
+    assert units["total_turnover"] == "USD"
+
+
+def test_api_v1_base_path_no_longer_404s(monkeypatch):
+    """Regression for #51/#104: about.html links to the bare /api/v1 base
+    URL, which had no route registered and 404'd."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    client = TestClient(main.app)
+    r = client.get("/api/v1")
+    assert r.status_code == 200
+    assert r.json()["name"] == "Nigerian Public Economic Data API"
