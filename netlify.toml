@@ -27,3 +27,14 @@
   for = "/embed.html"
   [headers.values]
     Content-Security-Policy = "frame-ancestors *"
+
+# Lets status.html, cross-origin from any of this site's other mirrors,
+# do a real fetch() here instead of a no-cors probe (audit #129): no-cors
+# always resolves successfully for any reachable server regardless of
+# HTTP status, so it could only ever detect "completely unreachable", not
+# a broken/misconfigured deploy serving errors. health.json has no
+# sensitive content, so an open CORS policy here is safe.
+[[headers]]
+  for = "/health.json"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"

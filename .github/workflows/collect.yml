@@ -19,6 +19,16 @@ on:
 jobs:
   collect:
     runs-on: ubuntu-latest
+    # Audit #89: each connector's own per-request hard timeout (via a
+    # worker thread, since urlopen's timeout doesn't reliably bound a
+    # DNS-resolution hang) already existed, but nothing bounded the WHOLE
+    # job -- 29 connectors run sequentially, so a widespread outage hitting
+    # several at once could still run for hours with no GitHub Actions job
+    # timeout set at all (defaults to 360 minutes). 90 minutes comfortably
+    # covers a normal run (some of these sources are individually slow --
+    # one logs requests up to ~4 minutes even when succeeding) while still
+    # bounding the real worst case.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5

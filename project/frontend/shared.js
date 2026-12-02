@@ -705,7 +705,12 @@ function npeStats(series) {
   var vals = pts.map(function (d) { return d.value; });
   var mean = vals.reduce(function (a, b) { return a + b; }, 0) / n;
   var varSum = vals.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
-  var std = Math.sqrt(varSum / n);
+  // Audit #97: this divided by n (population variance); the API's own
+  // forecasting._variance() divides by n-1 (sample variance) -- the same
+  // series' std dev differed depending on which surface you asked. n-1
+  // matches the API (treats the observed history as a sample, not the
+  // full population of possible values), with the same n<2 guard.
+  var std = n > 1 ? Math.sqrt(varSum / (n - 1)) : 0;
   var minI = 0, maxI = 0;
   vals.forEach(function (v, i) { if (v < vals[minI]) minI = i; if (v > vals[maxI]) maxI = i; });
   var xm = (n - 1) / 2, num = 0, den = 0;
@@ -739,11 +744,16 @@ function npeStats(series) {
   };
 }
 
-/* ─── Forecasting: additive Holt-Winters with 95% prediction intervals ───
+/* ─── Forecasting: additive Holt-Winters with an approximate 95% band ───
    A faithful JS port of forecasting.py so the dashboard forecasts client-side
    (works offline), while the API serves the same method to programs. Smoothing
    constants are grid-searched to minimise in-sample error; short series fall
-   back to Holt's linear trend. Every parameter is reported — no black box. */
+   back to Holt's linear trend. Every parameter is reported — no black box.
+   The band (audit #44) widens with sqrt(horizon) off the one-step residual
+   std error -- a reasonable, commonly-used heuristic, but not the exact
+   Holt-Winters multi-step forecast-error-variance formula (which depends
+   recursively on alpha/beta/gamma), so it's labelled "approximate" in the
+   UI rather than asserted as a rigorously derived prediction interval. */
 function npeSeasonLen(freq) { return { daily: 7, monthly: 12, quarterly: 4, weekly: 52 }[freq] || 0; }
 
 function npeForecast(series, periods, freq) {
