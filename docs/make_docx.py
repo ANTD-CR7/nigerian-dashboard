@@ -9,14 +9,11 @@ import re
 from pathlib import Path
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.text import WD_LINE_SPACING
-from docx.shared import Inches, Pt, RGBColor
-
-from PIL import Image
-
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from docx.shared import Inches, Pt, RGBColor
+from PIL import Image
 
 SRC = Path(__file__).parent / "FYP_REPORT.md"
 DST = Path(__file__).parent / "FYP_REPORT.docx"

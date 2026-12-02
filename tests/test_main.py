@@ -5,16 +5,22 @@ offline and fast -- they check the math and validation rules, not
 connectivity.
 """
 
+import asyncio
+import io as _io
+import math
 import sys
 from datetime import date
 from pathlib import Path
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import ai_assistant
+import forecasting
 import main
 
 
@@ -263,10 +269,6 @@ def test_analytics_for_context_flags_outlier_move(monkeypatch):
 
 # --- Forecasting & time-series engine (forecasting.py) ---
 
-import math
-
-import forecasting
-
 
 def test_season_length_from_frequency():
     assert forecasting.season_length_for("monthly") == 12
@@ -385,8 +387,6 @@ def test_move_significance_does_not_flag_steady_series():
 
 
 # --- AI "ask the data" assistant (ai_assistant.py) ---
-
-import ai_assistant
 
 
 def test_ai_matches_indicators_from_question():
@@ -1146,6 +1146,7 @@ def _make_cpi_workbook(title_row=1, old_era_header=False):
     E/F=prior month, G/H=current month Food/All Items)."""
     import datetime
     import io
+
     import openpyxl
 
     wb = openpyxl.Workbook()
@@ -1165,26 +1166,38 @@ def _make_cpi_workbook(title_row=1, old_era_header=False):
     header_row = r
     ws.cell(header_row, 2, "State")
     if old_era_header:
-        ws.cell(header_row, 3, "Food"); ws.cell(header_row, 4, "All")
+        ws.cell(header_row, 3, "Food")
+        ws.cell(header_row, 4, "All")
         r += 1
         ws.cell(r, 4, "Items")
     else:
-        ws.cell(header_row, 3, "Food"); ws.cell(header_row, 4, "All Items")
+        ws.cell(header_row, 3, "Food")
+        ws.cell(header_row, 4, "All Items")
     r += 1
     data_row = r
     ws.cell(data_row, 2, "Lagos")
-    ws.cell(data_row, 3, 140.0); ws.cell(data_row, 4, 150.0)
-    ws.cell(data_row, 5, 142.0); ws.cell(data_row, 6, 152.0)
-    ws.cell(data_row, 7, 145.0); ws.cell(data_row, 8, 155.0)
+    ws.cell(data_row, 3, 140.0)
+    ws.cell(data_row, 4, 150.0)
+    ws.cell(data_row, 5, 142.0)
+    ws.cell(data_row, 6, 152.0)
+    ws.cell(data_row, 7, 145.0)
+    ws.cell(data_row, 8, 155.0)
     r += 1
     ws.cell(r, 2, "Nassarawa")  # alternate spelling, must map to nasarawa
-    ws.cell(r, 3, 100.0); ws.cell(r, 4, 110.0)
-    ws.cell(r, 5, 101.0); ws.cell(r, 6, 111.0)
-    ws.cell(r, 7, 102.0); ws.cell(r, 8, 112.0)
+    ws.cell(r, 3, 100.0)
+    ws.cell(r, 4, 110.0)
+    ws.cell(r, 5, 101.0)
+    ws.cell(r, 6, 111.0)
+    ws.cell(r, 7, 102.0)
+    ws.cell(r, 8, 112.0)
     r += 1
     ws.cell(r, 2, "Atlantis")  # unmapped state, must be skipped not crash
-    ws.cell(r, 3, 1.0); ws.cell(r, 4, 1.0); ws.cell(r, 5, 1.0)
-    ws.cell(r, 6, 1.0); ws.cell(r, 7, 1.0); ws.cell(r, 8, 1.0)
+    ws.cell(r, 3, 1.0)
+    ws.cell(r, 4, 1.0)
+    ws.cell(r, 5, 1.0)
+    ws.cell(r, 6, 1.0)
+    ws.cell(r, 7, 1.0)
+    ws.cell(r, 8, 1.0)
     r += 1
     ws.cell(r, 2, "      Note:   Indices may not be used for inter-state comparison")
     r += 1
@@ -1286,10 +1299,11 @@ def test_nbs_cpi_state_connector_extracts_xlsx_from_zip_and_skips_pdf(monkeypatc
     """Jul 2025+ resources bundle a .pdf (narrative report) and a .xlsx
     (the data) inside one .zip. The .pdf-only resource has no data at all
     and must be skipped rather than attempted."""
-    from collectors import nbs_cpi_state as nbs
     import io
     import json
     import zipfile
+
+    from collectors import nbs_cpi_state as nbs
 
     xlsx_bytes = _make_cpi_workbook(title_row=1, old_era_header=False)
     zip_buf = io.BytesIO()
@@ -1479,6 +1493,7 @@ def _make_nibor_workbook(date_header="DATE", rows=None):
     from "Updated Time" in 2022 to "DATE" now)."""
     import datetime
     import io
+
     import openpyxl
 
     rows = rows if rows is not None else [
@@ -1662,7 +1677,6 @@ def test_budget_office_get_raises_on_truncated_download(monkeypatch):
     success while silently delivering fewer bytes than its own declared
     Content-Disposition size= -- this must be treated as a failure to
     retry, not a silent success."""
-    import io
     import urllib.request
 
     from collectors import budget_office as bo
@@ -1713,8 +1727,8 @@ def test_budget_office_connector_skips_unparseable_document_without_aborting(mon
 
 
 def test_collector_runner_writes_demo_safe_snapshot(tmp_path):
-    from collectors.base import Connector
     from collectors import runner
+    from collectors.base import Connector
 
     class _Mock(Connector):
         name = "mock"
@@ -1817,8 +1831,8 @@ def test_collector_runner_write_failure_in_one_connector_does_not_abort_others(t
     """Writing is per-connector: one connector's write raising (e.g. the known
     wb_gdp_usd numeric overflow) must not lose another connector's data for
     the same run -- this matters most for the unattended weekly cron."""
-    from collectors.base import Connector
     from collectors import runner
+    from collectors.base import Connector
 
     class _Good(Connector):
         name = "good"
@@ -1850,8 +1864,8 @@ def test_collector_runner_write_failure_in_one_connector_does_not_abort_others(t
 
 def test_collector_runner_survives_a_failing_connector(tmp_path):
     # regression: one connector raising must not abort the whole run
-    from collectors.base import Connector
     from collectors import runner
+    from collectors.base import Connector
 
     class _Boom(Connector):
         name = "boom"
@@ -1869,8 +1883,6 @@ def test_collector_runner_survives_a_failing_connector(tmp_path):
 
 
 # --- Optional API-key auth + rate limiting middleware ---
-
-from fastapi.testclient import TestClient
 
 
 def _client_stubbed(monkeypatch):
@@ -2225,11 +2237,6 @@ def test_api_links_catalog_paths_are_absolute_v1_routes():
 
 # ── /api/v1/validate/csv — the Validation Layer as a service ──
 
-import asyncio
-import io as _io
-
-from fastapi import UploadFile
-
 
 def _validate(csv_text, indicator="inflation", strict=False):
     # Pass strict as a real bool: calling the endpoint directly (not via
@@ -2439,7 +2446,8 @@ def test_fetch_uses_cache(monkeypatch):
         def range(self, *a): return self
         def execute(self):
             calls["n"] += 1
-            class R: data = [{"obs_date": "2024-01-01", "value": 1, "source": "T"}]
+            class R:
+                data = [{"obs_date": "2024-01-01", "value": 1, "source": "T"}]
             return R()
     class _SB:
         def table(self, *a): return _Q()
@@ -2467,7 +2475,8 @@ def test_fetch_defaults_end_to_today_not_a_stale_hardcoded_date(monkeypatch):
         def order(self, *a): return self
         def range(self, *a): return self
         def execute(self):
-            class R: data = []
+            class R:
+                data = []
             return R()
     class _SB:
         def table(self, *a): return _Q()
@@ -2505,7 +2514,8 @@ def test_fetch_paginates_past_the_1000_row_cap(monkeypatch):
                 page = [{"obs_date": f"d{i}", "value": i} for i in range(1000, 2000)]
             else:
                 page = [{"obs_date": f"d{i}", "value": i} for i in range(2000, 2200)]
-            class R: pass
+            class R:
+                pass
             R.data = page
             return R()
 
@@ -2569,3 +2579,28 @@ def test_ingest_csv_strict_rejects_warned_row():
     with pytest.raises(HTTPException) as exc_info:
         _ingest("obs_date,value\n2024-01-01,20\n2024-02-01,5000\n", strict=True)
     assert exc_info.value.status_code == 422
+
+
+def test_security_headers_present_on_every_response(monkeypatch):
+    """Regression for #103/#140: no security headers were set anywhere."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: [])
+    client = TestClient(main.app)
+    r = client.get("/api/v1/coverage")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
+    assert "max-age=63072000" in r.headers["strict-transport-security"]
+    assert r.headers["content-security-policy"] == "default-src 'none'"
+
+
+def test_security_headers_skip_csp_on_docs_so_swagger_ui_still_loads(monkeypatch):
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    client = TestClient(main.app)
+    r = client.get("/docs")
+    assert r.status_code == 200
+    assert "content-security-policy" not in r.headers
+    assert r.headers["x-content-type-options"] == "nosniff"

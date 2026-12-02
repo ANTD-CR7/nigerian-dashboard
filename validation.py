@@ -27,7 +27,6 @@ from __future__ import annotations
 import datetime as _dt
 import math
 import statistics
-from typing import Optional
 
 # Thresholds. Tuned to catch gross errors (unit/scale, typos, impossibilities)
 # without flagging ordinary economic moves. All overridable per call.
@@ -54,7 +53,7 @@ _RANGE_BY_KIND = {
 }
 
 
-def _unit_kind(unit: Optional[str]) -> Optional[str]:
+def _unit_kind(unit: str | None) -> str | None:
     if not unit:
         return None
     u = unit.lower()
@@ -75,7 +74,7 @@ def _unit_kind(unit: Optional[str]) -> Optional[str]:
     return None
 
 
-def range_for_unit(unit: Optional[str]):
+def range_for_unit(unit: str | None):
     """Plausible (lo, hi) for a single value given its unit, or None if the
     unit implies no hard bound (e.g. a Naira stock/flow)."""
     return _RANGE_BY_KIND.get(_unit_kind(unit))
@@ -90,8 +89,8 @@ def check_observation(
     obs_date,
     value,
     *,
-    unit: Optional[str] = None,
-    recent: Optional[list] = None,
+    unit: str | None = None,
+    recent: list | None = None,
     strict: bool = False,
     scale_ratio: float = SCALE_RATIO,
     jump_frac: float = JUMP_FRAC,

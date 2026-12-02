@@ -19,7 +19,7 @@ REQUIRES:
     pip install supabase
 """
 
-from supabase import create_client, Client
+from supabase import Client, create_client
 
 # ============================================================
 # STEP 1: Connect to Supabase

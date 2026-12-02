@@ -29,7 +29,7 @@ import csv
 import os
 from pathlib import Path
 
-from supabase import create_client, Client
+from supabase import Client, create_client
 
 SEED_DIR = Path(__file__).parent
 
