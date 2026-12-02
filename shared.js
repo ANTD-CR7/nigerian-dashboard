@@ -295,6 +295,53 @@ function showLoadError(err) {
 /* ─── Last-updated timestamp ─── */
 var SHARED_SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 var SHARED_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+
+/* ─── Paginated fetch (audit #53) ───
+   This Supabase project caps a single response at 1000 rows regardless of the
+   query (confirmed via the Open API's own _paginate note), and because rows
+   are sorted ascending, the cutoff silently drops the NEWEST rows -- which is
+   why dashboard pages were stuck showing early-2024 "latest" values while the
+   API (already paginated) showed current ones. Pages fetch through this helper
+   so every row is retrieved, using the same Range-header paging the supabase-js
+   client uses server-side. Returns the full rows array (same shape as
+   fetch(...).then(r => r.json()) returned before). */
+async function npeFetchAll(url, headers) {
+  var PAGE = 1000, all = [], from = 0;
+  var joiner = url.indexOf('?') === -1 ? '?' : '&';
+  while (true) {
+    var paged = url + joiner + 'limit=' + PAGE + '&offset=' + from;
+    var r = await fetch(paged, { headers: headers });
+    if (!r.ok) {                                  // fall back to a single page rather than throw
+      if (from === 0) { try { return await r.json(); } catch (e) { return []; } }
+      break;
+    }
+    var batch = await r.json();
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    all = all.concat(batch);
+    if (batch.length < PAGE) break;               // last (partial) page reached
+    from += PAGE;
+  }
+  return all;
+}
+
+/* ─── Dynamic "To" date (audit #37) ───
+   Date filters used to default to a hardcoded 2026-12-31, which silently
+   truncates everything after that date from 2027 on. Default any end-date
+   input to today instead. */
+function npeTodayISO() { return new Date().toISOString().slice(0, 10); }
+(function () {
+  function setEndDates() {
+    ['flt-end', 'bf-to', 'pearson-end'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && (!el.value || el.value >= '2026-12-31')) el.value = npeTodayISO();
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setEndDates);
+  } else {
+    setEndDates();
+  }
+})();
 function attachLastUpdated(elId, indicatorId, sourceLabel) {
   var el = document.getElementById(elId);
   if (!el) return;
@@ -518,21 +565,41 @@ function npeCategory(id) {
   return 'Other';
 }
 
-/* Some CBN series are stored in scaled Naira. main.py's INDICATORS unit
-   field used to say just "Naira" for the monthly balance sheet group
-   (cbn_total_assets/cbn_gold/cbn_govt_deposits/cbn_bankers_deposits/
-   cbn_currency_issued) -- wrong by 1000x, fixed to "Naira Thousands"
-   after cross-validating against real CBN figures (#5/#40/#79/#111/#135).
-   This id-based override predates that fix and is kept as a second,
-   independent path to the same multiplier rather than removed, so a
-   future metadata regression doesn't silently go unscaled again. These
-   overrides return the multiplier back to base Naira so values display
-   honestly (and adaptively K/M/B/T). */
+/* Many CBN balance-sheet series are stored in scaled Naira (thousands or
+   millions). The DB's `indicators.unit` metadata mislabels ~29 of them as
+   plain "Naira"/"NGN" with no scale (audit #79) -- so they rendered 1000x
+   too small. The companion correction SQL
+   (project/database/corrections/2026-11-30_cbn_unit_labels.sql) fixes the
+   metadata to match main.py's curated units; the id set below is the
+   independent backstop (same design intent as before) so these render at
+   the right scale even before that SQL is applied. Every id was
+   magnitude-checked against real CBN balance-sheet figures
+   (#5/#40/#79/#111/#135). npeFormat converts to base Naira, then abbreviates
+   adaptively (K/M/B/T). */
+var NPE_NAIRA_THOUSANDS = {
+  cbn_bankers_deposits: 1, cbn_capital_subscribed: 1, cbn_convertible_currencies: 1,
+  cbn_currency_issued: 1, cbn_debt_service_payments: 1, cbn_fed_govt_securities: 1,
+  cbn_fixed_assets: 1, cbn_general_reserves: 1, cbn_gold: 1, cbn_govt_deposits: 1,
+  cbn_imf_gold_tranche: 1, cbn_instruments_outstanding: 1, cbn_int_payments_total: 1,
+  cbn_letters_of_credit: 1, cbn_other_assets: 1, cbn_other_deposits: 1,
+  cbn_other_liabilities: 1, cbn_other_reserves: 1, cbn_other_securities: 1,
+  cbn_rediscount_advances: 1, cbn_sdr_holdings: 1, cbn_total_assets: 1,
+  cbn_total_capitalization: 1, cbn_total_deposits: 1, cbn_total_direct_remittances: 1,
+  cbn_total_external_reserve: 1, cbn_total_liabilities: 1
+};
 function npeScale(id) {
-  if (/^cbn_annual/.test(id)) return { mul: 1e6 };                                   // NGN millions → Naira
-  if (/^(cbn_total|cbn_gold|cbn_govt|cbn_bankers|cbn_currency_issued)/.test(id)) return { mul: 1e3 }; // NGN thousands → Naira
+  if (/^cbn_annual/.test(id)) return { mul: 1e6 };                               // Naira millions → base Naira
+  if (NPE_NAIRA_THOUSANDS[id]) return { mul: 1e3 };                              // Naira thousands → base Naira (verified)
   if (id === 'currency_circulation_full' || id === 'currency_circulation') return { mul: 1e6 };
   return null;
+}
+
+// Base-Naira multiplier implied by a unit label (for correctly-labelled series).
+function npeUnitMul(unit) {
+  if (/thousand/i.test(unit)) return 1e3;
+  if (/million/i.test(unit)) return 1e6;
+  if (/billion/i.test(unit)) return 1e9;
+  return 1;
 }
 
 function npeAbbrev(v) {
@@ -544,21 +611,30 @@ function npeAbbrev(v) {
   return String(Math.round(v * 100) / 100);
 }
 
-/* Scale/unit-aware value formatter for any indicator. */
+/* Scale/unit-aware value formatter for any indicator. Non-money units are
+   handled first so an FX rate ("Naira per USD") is never treated as a
+   scaled amount; money in Naira is converted to base Naira (via the id
+   backstop or the unit label) and then abbreviated adaptively, which also
+   fixes the old "Naira Thousands" branch that always forced trillions
+   (#79/#111/#135). */
 function npeFormat(v, id, unit) {
   if (v == null || !isFinite(v)) return '—';
   unit = unit || '';
-  var sc = npeScale(id);
-  if (sc) return '₦' + npeAbbrev(v * sc.mul);
   if (/percent|%/i.test(unit)) return v.toFixed(2) + '%';
-  if (/per (usd|gbp|eur|[a-z]{3})|naira per/i.test(unit)) return '₦' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (/naira per|ngn per|per (usd|gbp|eur|cny|chf|zar|aed|sar|sdr|cfa|waua)/i.test(unit)) return '₦' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (/usd per barrel/i.test(unit)) return '$' + v.toFixed(2);
+  if (/barrel/i.test(unit)) return npeAbbrev(v);
   if (/usd billion/i.test(unit)) return '$' + v.toFixed(2) + 'B';
   if (/^usd$/i.test(unit)) return '$' + npeAbbrev(v);
   if (/count/i.test(unit)) return Math.round(v).toLocaleString('en-US');
-  if (/ngn billions|naira billions/i.test(unit)) return '₦' + (Math.abs(v) >= 1000 ? (v / 1000).toFixed(2) + 'T' : v.toFixed(1) + 'B');
-  if (/ngn millions|naira millions/i.test(unit)) return '₦' + (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'T' : (Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(2) + 'B' : v.toFixed(1) + 'M'));
-  if (/ngn thousands|naira thousands/i.test(unit)) return '₦' + (v / 1e9).toFixed(2) + 'T';
-  if (/ngn|naira/i.test(unit)) return '₦' + (Math.abs(v) < 1e6 ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : npeAbbrev(v));
+  if (/index/i.test(unit)) return v.toFixed(2);
+  var sc = npeScale(id);
+  if (sc || /naira|ngn/i.test(unit)) {
+    var mul = sc ? sc.mul : npeUnitMul(unit);
+    var scaled = v * mul;
+    if (mul === 1 && Math.abs(scaled) < 1e6) return '₦' + scaled.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    return '₦' + npeAbbrev(scaled);
+  }
   return npeAbbrev(v);
 }
 
