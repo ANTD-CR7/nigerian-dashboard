@@ -20,32 +20,33 @@ import os
 from pathlib import Path
 
 import validation
+
 from .base import normalize
-from .world_bank import WorldBankConnector
-from .cbn_oil import CBNOilConnector, CBNDailyOilConnector
+from .budget_office import BudgetOfficeConnector
+from .cbn_assets_liabilities import CBNAssetsLiabilitiesConnector
 from .cbn_discount_window import CBNDiscountWindowConnector
-from .cbn_macro_indicators import CBNMoneyAndCreditConnector, CBNMoneyMarketConnector
-from .cbn_securities import CBNNTBConnector, CBNFGNBondConnector
-from .cbn_nofr import CBNNOFRConnector
-from .cbn_nofri import CBNNOFRIConnector
-from .cbn_interbank import CBNInterbankRatesConnector
 from .cbn_exchange_rates import CBNExchangeRatesConnector
-from .cbn_nfem import CBNNFEMConnector
 from .cbn_financial_data import CBNFinancialDataConnector
-from .cbn_omo import CBNOMOConnector
-from .cbn_nominal_gdp import CBNNominalGDPConnector
-from .cbn_real_gdp import CBNRealGDPConnector
+from .cbn_five_year_statement import CBNFiveYearStatementConnector
 from .cbn_inflation import CBNInflationConnector
 from .cbn_int_payments import CBNIntPaymentsConnector
+from .cbn_interbank import CBNInterbankRatesConnector
+from .cbn_macro_indicators import CBNMoneyAndCreditConnector, CBNMoneyMarketConnector
 from .cbn_monthly_avg_fx import CBNMonthlyAvgFXConnector
+from .cbn_nfem import CBNNFEMConnector
+from .cbn_nofr import CBNNOFRConnector
+from .cbn_nofri import CBNNOFRIConnector
+from .cbn_nominal_gdp import CBNNominalGDPConnector
+from .cbn_oil import CBNDailyOilConnector, CBNOilConnector
+from .cbn_omo import CBNOMOConnector
+from .cbn_real_gdp import CBNRealGDPConnector
 from .cbn_reserves import CBNReservesConnector
-from .cbn_assets_liabilities import CBNAssetsLiabilitiesConnector
-from .cbn_five_year_statement import CBNFiveYearStatementConnector
-from .nbs_cpi_state import NBSCPIStateConnector
+from .cbn_securities import CBNFGNBondConnector, CBNNTBConnector
 from .dmo_public_debt import DMOPublicDebtConnector
 from .fmdq_nibor import FMDQNIBORConnector
-from .budget_office import BudgetOfficeConnector
+from .nbs_cpi_state import NBSCPIStateConnector
 from .sources_scaffold import CBNConnector, NBSConnector
+from .world_bank import WorldBankConnector
 
 DEFAULT_CONNECTORS = [
     WorldBankConnector(), CBNOilConnector(), CBNDailyOilConnector(),

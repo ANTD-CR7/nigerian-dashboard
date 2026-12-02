@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import math
-from typing import Optional
 
 Z_95 = 1.959963984540054  # two-sided 95% normal quantile
 
@@ -66,7 +65,7 @@ def _hw_run(values, alpha, beta, gamma, m):
 
 
 def _sse(values, fitted):
-    return sum((v - f) ** 2 for v, f in zip(values, fitted))
+    return sum((v - f) ** 2 for v, f in zip(values, fitted, strict=False))
 
 
 def holt_winters(values, m: int, periods: int, ci: float = 0.95):
@@ -219,7 +218,7 @@ def _variance(xs):
 MIN_HISTORY_OBSERVATIONS = 30
 
 
-def insufficient_history(n: int, minimum: int = MIN_HISTORY_OBSERVATIONS) -> Optional[dict]:
+def insufficient_history(n: int, minimum: int = MIN_HISTORY_OBSERVATIONS) -> dict | None:
     """None if n is enough to rate; otherwise the refusal payload."""
     if n >= minimum:
         return None
@@ -280,7 +279,7 @@ def _pearson(x, y):
     if n < 2:
         return 0.0
     mx, my = _mean(x), _mean(y)
-    num = sum((a - mx) * (b - my) for a, b in zip(x, y))
+    num = sum((a - mx) * (b - my) for a, b in zip(x, y, strict=False))
     den = math.sqrt(sum((a - mx) ** 2 for a in x) * sum((b - my) ** 2 for b in y))
     return num / den if den else 0.0
 

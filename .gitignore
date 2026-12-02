@@ -13,3 +13,8 @@ data/collected/
 # Local MCP server config (machine-specific; contains no secrets here but
 # shouldn't be treated as shared project config)
 .mcp.json
+
+# Local Claude Code permission overrides (audit #11) -- committing this
+# auto-approves destructive git commands (push, commit) for anyone who
+# clones the repo and runs Claude Code against it, with no review.
+.claude/settings.local.json

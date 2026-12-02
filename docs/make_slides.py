@@ -2,10 +2,11 @@
 Run:  python docs/make_slides.py   ->  docs/NPEDATA_Defense_Slides.pptx
 """
 from pathlib import Path
+
 from pptx import Presentation
-from pptx.util import Inches, Pt, Emu
 from pptx.dml.color import RGBColor
-from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.enum.text import PP_ALIGN
+from pptx.util import Inches, Pt
 
 FIG = Path(__file__).parent / "figures"
 OUT = Path(__file__).parent / "NPEDATA_Defense_Slides.pptx"

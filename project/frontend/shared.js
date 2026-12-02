@@ -329,6 +329,14 @@ async function npeFetchAll(url, headers) {
    truncates everything after that date from 2027 on. Default any end-date
    input to today instead. */
 function npeTodayISO() { return new Date().toISOString().slice(0, 10); }
+
+/* ─── HTML-escape DB-sourced strings before innerHTML (audit #3) ───
+   Indicator names/labels come straight from Supabase and were being
+   concatenated into innerHTML unescaped on several pages -- a stored-XSS
+   path if any indicator's name/label ever contained markup. */
+function npeEsc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
 (function () {
   function setEndDates() {
     ['flt-end', 'bf-to', 'pearson-end'].forEach(function (id) {

@@ -16,21 +16,19 @@ import logging
 import math
 import os
 import statistics
-import time
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
-from supabase import create_client, Client
-from typing import Optional
+from supabase import Client, create_client
 
-import forecasting
 import ai_assistant
+import forecasting
 import validation
 
 logger = logging.getLogger("npedata")
@@ -187,6 +185,17 @@ async def gate(request: Request, call_next):
     # for the free tier under traffic. Data refreshes at most a few times a day.
     if request.method == "GET" and path.startswith("/api/v1") and response.status_code == 200:
         response.headers.setdefault("Cache-Control", "public, max-age=300")
+    # Security headers (audit #103/#140) -- this service is pure JSON (no HTML
+    # it renders itself), so there's no XSS surface to add a CSP for beyond
+    # /docs and /redoc, which load their own CDN assets and would break under
+    # a strict default-src. X-Content-Type-Options/X-Frame-Options/HSTS are
+    # safe everywhere and cost nothing.
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if path not in ("/docs", "/redoc") and not path.startswith("/openapi"):
+        response.headers.setdefault("Content-Security-Policy", "default-src 'none'")
     return response
 
 # Credentials read from the environment (Render dashboard / local .env). No
@@ -825,7 +834,7 @@ def latest(indicator_id):
     return row
 
 
-def fetch_as_of(indicator_id, as_of: Optional[datetime] = None):
+def fetch_as_of(indicator_id, as_of: datetime | None = None):
     """The Rater's input: an indicator's full history reconstructed from the
     Ledger as it stood at `as_of` (default: now). Always the indicator's whole
     lifetime, not a caller-chosen start/end window -- percentile rank and
@@ -971,7 +980,7 @@ def _rater_context(indicator_id: str) -> dict:
         return {"error": "context temporarily unavailable"}
 
 
-def analytics_for(indicator_id: str, start: str, end: Optional[str], periods: int):
+def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
     meta = require_indicator(indicator_id)
     rows = fetch(indicator_id, start, end)
     points = [{"obs_date": row["obs_date"], "value": float(row["value"])} for row in rows]
@@ -1012,15 +1021,13 @@ def analytics_for(indicator_id: str, start: str, end: Optional[str], periods: in
 
     n = len(values)
     slope = 0.0
-    intercept = values[-1]
     if n > 1:
         xs = list(range(n))
         mean_x = sum(xs) / n
         mean_y = sum(values) / n
-        numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, values))
+        numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, values, strict=False))
         denominator = sum((x - mean_x) ** 2 for x in xs)
         slope = numerator / denominator if denominator else 0.0
-        intercept = mean_y - slope * mean_x
 
     # Holt-Winters (additive) forecast with prediction intervals, replacing the
     # old straight-line projection. Seasonal period is inferred from frequency;
@@ -1253,43 +1260,43 @@ def get_summary(request: Request):
 
 
 @app.get("/api/v1/gdp")
-def get_gdp(request: Request, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def get_gdp(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     return {"gdp_growth": fetch("gdp_growth", start, end), "gdp_usd": fetch("gdp_usd", start, end), "unit": "Percent and USD Billions", "source": "NBS and World Bank",
             "_links": hypermedia(request, "/api/v1/gdp", indicator="gdp_growth", related=["summary", "gdp_sectors", "coverage"])}
 
 
 @app.get("/api/v1/inflation")
-def get_inflation(request: Request, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def get_inflation(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     return {"headline": fetch("inflation", start, end), "food": fetch("inflation_food", start, end), "core": fetch("inflation_core", start, end), "unit": "Percent year-on-year", "source": "NBS CPI Report",
             "_links": hypermedia(request, "/api/v1/inflation", indicator="inflation", related=["summary", "coverage"])}
 
 
 @app.get("/api/v1/exchange-rate")
-def get_exchange_rate(request: Request, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def get_exchange_rate(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     return {"data": fetch("exchange_rate", start, end), "unit": "Naira per USD", "source": "CBN Official Rate",
             "_links": hypermedia(request, "/api/v1/exchange-rate", indicator="exchange_rate", related=["summary", "nfem", "multicurrency", "coverage"])}
 
 
 @app.get("/api/v1/interest-rate")
-def get_interest_rate(request: Request, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def get_interest_rate(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     return {"data": fetch("mpr", start, end), "unit": "Percent", "source": "CBN Monetary Policy Committee",
             "_links": hypermedia(request, "/api/v1/interest-rate", indicator="mpr", related=["summary", "coverage"])}
 
 
 @app.get("/api/v1/fx-reserves")
-def get_fx_reserves(request: Request, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def get_fx_reserves(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     return {"gross": fetch("fx_reserves", start, end), "liquid": fetch("reserves_liquid", start, end), "blocked": fetch("reserves_blocked", start, end), "block_pct": fetch("reserves_block_pct", start, end), "unit": "USD Billions", "source": "CBN",
             "_links": hypermedia(request, "/api/v1/fx-reserves", indicator="fx_reserves", related=["summary", "cbn_balance_sheet", "coverage"])}
 
 
 @app.get("/api/v1/currency-circulation")
-def get_currency_circulation(request: Request, start: Optional[str] = Query(default="2002-01-01"), end: Optional[str] = Query(default=None)):
+def get_currency_circulation(request: Request, start: str | None = Query(default="2002-01-01"), end: str | None = Query(default=None)):
     return {"data": fetch("currency_circulation_full", start, end), "unit": "Naira Millions", "source": "CBN Statistical Bulletin",
             "_links": hypermedia(request, "/api/v1/currency-circulation", indicator="currency_circulation_full", related=["summary", "cbn_balance_sheet", "coverage"])}
 
 
 @app.get("/api/v1/nfem")
-def get_nfem(request: Request, start: Optional[str] = Query(default="2024-12-01"), end: Optional[str] = Query(default=None)):
+def get_nfem(request: Request, start: str | None = Query(default="2024-12-01"), end: str | None = Query(default=None)):
     fields = {
         "closing": "nfem_closing", "highest": "nfem_highest", "lowest": "nfem_lowest",
         "weighted_avg": "nfem_weighted_avg", "simple_avg": "nfem_simple_avg",
@@ -1302,7 +1309,7 @@ def get_nfem(request: Request, start: Optional[str] = Query(default="2024-12-01"
 
 
 @app.get("/api/v1/multicurrency")
-def get_multicurrency(request: Request, currency: Optional[str] = Query(default=None), start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def get_multicurrency(request: Request, currency: str | None = Query(default=None), start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     currencies = ["usd", "gbp", "eur", "cny", "chf", "zar", "aed", "sar", "sdr", "cfa", "waua", "dkk", "jpy"]
     if currency and currency.lower() in currencies:
         currencies = [currency.lower()]
@@ -1313,14 +1320,14 @@ def get_multicurrency(request: Request, currency: Optional[str] = Query(default=
 
 
 @app.get("/api/v1/gdp-sectors")
-def get_gdp_sectors(request: Request, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def get_gdp_sectors(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     sectors = ["gdp_agriculture", "gdp_industry", "gdp_services", "gdp_manufacturing", "gdp_telecommunicationsAndInformationServices", "gdp_construction", "gdp_trade"]
     return {"data": {s: fetch(s, start, end) for s in sectors}, "unit": "Naira Billions, constant prices", "source": "NBS GDP Report",
             "_links": hypermedia(request, "/api/v1/gdp-sectors", related=["gdp", "coverage"])}
 
 
 @app.get("/api/v1/gdp-current-prices")
-def get_gdp_current_prices(request: Request, start: Optional[str] = Query(default="2010-01-01"), end: Optional[str] = Query(default=None)):
+def get_gdp_current_prices(request: Request, start: str | None = Query(default="2010-01-01"), end: str | None = Query(default=None)):
     """Full GDP-by-sector breakdown at current (nominal) basic prices --
     distinct from /gdp-sectors, which is at constant prices."""
     ids = ["gdp_cp_agriculture", "gdp_cp_crop_production", "gdp_cp_livestock", "gdp_cp_forestry", "gdp_cp_fishing", "gdp_cp_industry", "gdp_cp_mining_and_quarrying", "gdp_cp_crude_petroleum_and_natural_gas", "gdp_cp_coal_mining", "gdp_cp_metal_ores", "gdp_cp_quarrying_and_other_minerals", "gdp_cp_manufacturing", "gdp_cp_oil_refining", "gdp_cp_cement", "gdp_cp_food_beverage_and_tobacco", "gdp_cp_textile_apparel_and_footwear", "gdp_cp_wood_and_wood_products", "gdp_cp_pulp_paper_and_paper_products", "gdp_cp_chemical_and_pharmaceutical_products", "gdp_cp_non_metallic_products", "gdp_cp_plastic_and_rubber_products", "gdp_cp_electrical_and_electronics", "gdp_cp_basic_metal_iron_and_steel", "gdp_cp_motor_vehicles_and_assembly", "gdp_cp_other_manufacturing", "gdp_cp_electricity_gas_steam_and_air_con", "gdp_cp_water_supply_sewage_waste", "gdp_cp_construction", "gdp_cp_services", "gdp_cp_trade", "gdp_cp_accommodation_and_food_services", "gdp_cp_transportation_and_storage", "gdp_cp_road_transport", "gdp_cp_rail_transport_and_pipelines", "gdp_cp_water_transport", "gdp_cp_air_transport", "gdp_cp_transport_services", "gdp_cp_post_and_courier_services", "gdp_cp_information_and_communication", "gdp_cp_telecommunications_and_information_services", "gdp_cp_publishing", "gdp_cp_motion_pictures_recording_music", "gdp_cp_broadcasting", "gdp_cp_arts_entertainment_and_recreation", "gdp_cp_finance_and_insurance", "gdp_cp_financial_institutions", "gdp_cp_insurance", "gdp_cp_real_estate", "gdp_cp_professional_sci_and_tech_services", "gdp_cp_admin_and_support_services", "gdp_cp_public_administration", "gdp_cp_education", "gdp_cp_human_health_and_social_services", "gdp_cp_other_services", "gdp_cp_basic_prices", "gdp_cp_net_taxes_on_products", "gdp_cp_market_prices"]
@@ -1332,7 +1339,7 @@ def get_gdp_current_prices(request: Request, start: Optional[str] = Query(defaul
 
 
 @app.get("/api/v1/gdp-real")
-def get_gdp_real(request: Request, start: Optional[str] = Query(default="2010-01-01"), end: Optional[str] = Query(default=None)):
+def get_gdp_real(request: Request, start: str | None = Query(default="2010-01-01"), end: str | None = Query(default=None)):
     """Full GDP-by-sector breakdown at constant (real) basic prices --
     supersedes the partial, stale /gdp-sectors with the live source those
     7 ids were originally one-time-seeded from."""
@@ -1345,7 +1352,7 @@ def get_gdp_real(request: Request, start: Optional[str] = Query(default="2010-01
 
 
 @app.get("/api/v1/cbn-balance-sheet")
-def get_cbn_balance_sheet(request: Request, start: Optional[str] = Query(default="2005-01-01"), end: Optional[str] = Query(default=None)):
+def get_cbn_balance_sheet(request: Request, start: str | None = Query(default="2005-01-01"), end: str | None = Query(default=None)):
     return {"total_assets": fetch("cbn_total_assets", start, end), "total_liabilities": fetch("cbn_total_liabilities", start, end), "gold": fetch("cbn_gold", start, end), "currency_issued": fetch("cbn_currency_issued", start, end), "unit": "Naira Thousands", "source": "CBN Balance Sheet",
             "_links": hypermedia(request, "/api/v1/cbn-balance-sheet", indicator="cbn_total_assets", related=["fx_reserves", "currency_circulation", "coverage"])}
 
@@ -1363,7 +1370,7 @@ def get_analytics(request: Request):
     if len(common) > 1:
         mi = statistics.mean(inf_vals)
         mf = statistics.mean(fx_vals)
-        num = sum((a - mi) * (b - mf) for a, b in zip(inf_vals, fx_vals))
+        num = sum((a - mi) * (b - mf) for a, b in zip(inf_vals, fx_vals, strict=False))
         den = (sum((a - mi) ** 2 for a in inf_vals) * sum((b - mf) ** 2 for b in fx_vals)) ** 0.5
         r = round(num / den, 4) if den else 0.0
     return {
@@ -1385,8 +1392,8 @@ def get_analytics(request: Request):
 def get_indicator_analytics(
     request: Request,
     indicator_id: str,
-    start: Optional[str] = Query(default="2020-01-01"),
-    end: Optional[str] = Query(default=None),
+    start: str | None = Query(default="2020-01-01"),
+    end: str | None = Query(default=None),
     forecast_periods: int = Query(default=3, ge=1, le=12),
 ):
     result = analytics_for(indicator_id, start, end, forecast_periods)
@@ -1401,8 +1408,8 @@ def get_indicator_analytics(
 def get_forecast(
     request: Request,
     indicator_id: str,
-    start: Optional[str] = Query(default="2020-01-01"),
-    end: Optional[str] = Query(default=None),
+    start: str | None = Query(default="2020-01-01"),
+    end: str | None = Query(default=None),
     periods: int = Query(default=6, ge=1, le=24),
     confidence: float = Query(default=0.95, ge=0.5, le=0.99),
 ):
@@ -1448,8 +1455,8 @@ def get_forecast(
 def get_decompose(
     request: Request,
     indicator_id: str,
-    start: Optional[str] = Query(default="2020-01-01"),
-    end: Optional[str] = Query(default=None),
+    start: str | None = Query(default="2020-01-01"),
+    end: str | None = Query(default=None),
 ):
     """Classical additive seasonal decomposition: value = trend + seasonal +
     residual, with a 0-1 seasonal-strength score."""
@@ -1481,8 +1488,8 @@ def get_leadlag(
     request: Request,
     x: str = Query(..., description="Leading indicator id"),
     y: str = Query(..., description="Lagging indicator id"),
-    start: Optional[str] = Query(default="2020-01-01"),
-    end: Optional[str] = Query(default=None),
+    start: str | None = Query(default="2020-01-01"),
+    end: str | None = Query(default=None),
     max_lag: int = Query(default=12, ge=1, le=36),
 ):
     """Lead/lag cross-correlation between two indicators. A positive best lag
@@ -1605,7 +1612,7 @@ def ask_the_data(request: Request, body: AskRequest):
         # #137: it leaked the Anthropic billing state -- "credit balance too
         # low" -- to anonymous callers). Log server-side, return generic.
         logger.warning("AI request to Anthropic failed: %s", exc)
-        raise HTTPException(status_code=502, detail="AI request failed upstream. Please retry shortly.")
+        raise HTTPException(status_code=502, detail="AI request failed upstream. Please retry shortly.") from exc
 
     response = {
         "question": body.question,
@@ -1620,7 +1627,7 @@ def ask_the_data(request: Request, body: AskRequest):
 
 
 @app.get("/api/v1/coverage")
-def get_coverage(request: Request, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def get_coverage(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     end = _resolve_end(end)  # echoed in the response below -- must be the resolved date, not None
     indicators = []
     total_observations = 0
@@ -1660,7 +1667,7 @@ def get_coverage(request: Request, start: Optional[str] = Query(default="2020-01
 
 
 @app.get("/api/v1/export/{indicator_id}")
-def export_indicator_csv(request: Request, indicator_id: str, start: Optional[str] = Query(default="2020-01-01"), end: Optional[str] = Query(default=None)):
+def export_indicator_csv(request: Request, indicator_id: str, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
     require_indicator(indicator_id)
     rows = fetch(indicator_id, start, end)
     output = io.StringIO()

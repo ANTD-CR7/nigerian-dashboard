@@ -21,7 +21,7 @@ REQUIRES:
 """
 
 import pandas as pd
-from supabase import create_client, Client
+from supabase import Client, create_client
 
 # ============================================================
 # CONFIGURATION - Replace with your Supabase credentials

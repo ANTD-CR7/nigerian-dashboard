@@ -129,7 +129,7 @@
     </div>
     <div style="font-family:var(--font-mono);font-size:0.6rem;color:var(--gold);letter-spacing:0.14em;text-transform:uppercase;margin:22px 0 12px;">What it does not do</div>
     <ul style="font-family:var(--font-body);font-size:0.84rem;color:var(--slate);line-height:1.7;padding-left:20px;margin:0;">
-      <li style="margin-bottom:9px;"><strong style="color:var(--white);">Not real-time.</strong> Figures are a manually-ingested snapshot; data is collected by hand from published CBN/NBS/World Bank reports, not through an automated live pipeline.</li>
+      <li style="margin-bottom:9px;"><strong style="color:var(--white);">Not real-time.</strong> An automated daily pipeline pulls from published CBN/NBS/World Bank reports and sources, but each source only publishes on its own schedule (daily, monthly, quarterly), so figures can lag the present by days to months depending on the series.</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">No seasonal adjustment.</strong> Monthly and quarterly series are shown exactly as reported, not deseasonalised.</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">The forecast is a straight line.</strong> It is a simple OLS extrapolation with no confidence interval — there is no ARIMA, exponential-smoothing or other time-series model.</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">Correlation is not causation.</strong> The platform measures association only; it does not test causality (no Granger causality, lead/lag or cross-correlation analysis).</li>

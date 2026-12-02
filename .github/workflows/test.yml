@@ -38,4 +38,27 @@ jobs:
       - name: Ruff lint
         run: |
           pip install ruff
-          ruff check . || true   # advisory for now, not blocking
+          ruff check .
+
+  # Moved here from the old deploy.yml (audit #77/#93): a separate workflow
+  # file can't `needs:` a job in this one -- GitHub Pages deploy used to run
+  # unconditionally on every push to main, publishing a broken commit to
+  # production before (or even if) the test/lint jobs above ever failed.
+  deploy:
+    needs: [pytest, lint]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Pinned to a commit SHA, not a mutable tag: this job has
+      # contents: write and runs on every push to main with no human
+      # review (auto-publishes project/frontend/ to production). A
+      # compromised floating @v3 tag on either action would get
+      # write access to this repo and its production deploy.
+      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@373f7f263a76c20808c831209c920827a82a2847 # v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./project/frontend

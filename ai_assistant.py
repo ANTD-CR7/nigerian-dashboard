@@ -103,7 +103,7 @@ def call_anthropic(user_content: str, api_key: str, model: str = None,
             detail = json.loads(detail).get("error", {}).get("message", detail)
         except (ValueError, AttributeError):
             pass
-        raise RuntimeError(f"Anthropic API {e.code}: {detail[:300]}")
+        raise RuntimeError(f"Anthropic API {e.code}: {detail[:300]}") from e
     text = "".join(block.get("text", "") for block in data.get("content", []) if block.get("type") == "text")
     return {"text": text.strip(), "model": data.get("model"), "usage": data.get("usage")}
 
