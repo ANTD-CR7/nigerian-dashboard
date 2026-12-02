@@ -111,7 +111,18 @@
         }
       });
     }, { threshold: 0.1 });
-    document.querySelectorAll('.reveal').forEach(function(el) { revealObs.observe(el); });
+    document.querySelectorAll('.reveal').forEach(function(el) {
+      // Audit #67: content already in the viewport on load used to wait on
+      // the observer's own (async, sometimes visibly delayed) callback
+      // before fading in, so above-the-fold content could render blank for
+      // a beat. Checking the real geometry up front and revealing those
+      // elements immediately, with no animation delay, removes that wait
+      // entirely instead of just hoping the callback is fast enough.
+      var r = el.getBoundingClientRect();
+      var inViewport = r.top < (window.innerHeight || document.documentElement.clientHeight) && r.bottom > 0;
+      if (inViewport) { el.classList.add('visible'); }
+      else { revealObs.observe(el); }
+    });
   } else {
     document.querySelectorAll('.reveal').forEach(function(el) { el.classList.add('visible'); });
   }

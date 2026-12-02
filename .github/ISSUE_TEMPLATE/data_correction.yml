@@ -1,0 +1,56 @@
+name: 🔢 Report a wrong figure
+description: A specific value for a specific indicator and date is incorrect
+title: "[Data correction] "
+labels: ["data-correction"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this when you can point to one specific value that's wrong, with
+        a primary source showing what it should be. For a broken chart, page,
+        or anything else that isn't "this number is wrong", use
+        "🐛 Report something wrong" instead.
+
+        Per this project's own data-accuracy rule, no figure is corrected
+        from memory or from an LLM -- every change is checked against the
+        official primary source (CBN communiqué, NBS report, World Bank
+        WDI, etc.) before anything is changed, which is why the source link
+        below is required, not optional.
+  - type: input
+    id: indicator
+    attributes:
+      label: Which indicator?
+      placeholder: e.g. mpr (Monetary Policy Rate), or the page/chart name if you don't know the id
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: Which date (or date range)?
+      placeholder: e.g. 2025-07-22
+    validations:
+      required: true
+  - type: input
+    id: current_value
+    attributes:
+      label: What value does the site currently show?
+      placeholder: e.g. 26.75
+  - type: input
+    id: correct_value
+    attributes:
+      label: What should it be?
+      placeholder: e.g. 27.50
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Primary source (a link to the official document/page)
+      placeholder: e.g. https://www.cbn.gov.ng/Out/2025/CCD/MPC Communique No. 158 July 22 2025.pdf
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Optional -- e.g. why you think the current value is wrong, or other affected dates.

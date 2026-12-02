@@ -193,13 +193,21 @@ class BudgetOfficeConnector(Connector):
     source_label = "Budget Office of the Federation"
 
     def fetch(self, start_year: int = 2015):
+        # Audit #90: a bare "except Exception: continue" per document with no
+        # count or log meant a systematic break (e.g. the table moving or
+        # being retitled) would look identical to "legitimately no new data"
+        # -- the run would just silently yield fewer rows with no signal why.
+        seen = skipped = 0
         for url in _iter_resources():
+            seen += 1
             try:
                 raw = _get(url)
                 obs_date, revenue, deficit = _parse_bir_document(raw)
             except Exception:
+                skipped += 1
                 continue
             if obs_date is None:
+                skipped += 1
                 continue
             if revenue is not None:
                 yield {
@@ -215,3 +223,5 @@ class BudgetOfficeConnector(Connector):
                     "value": deficit,
                     "source": "Budget Office",
                 }
+        if skipped:
+            print(f"[{self.name}] skipped {skipped} of {seen} resources (fetch/parse errors)")
