@@ -114,7 +114,17 @@ async function load(start,end){
   new Chart(c2,{data:{labels:blocked.map(d=>fmt(d.obs_date)),datasets:[{type:'bar',label:'Blocked (USD Bn)',data:blocked.map(d=>d.value/1e9),backgroundColor:'rgba(224,82,82,0.6)',borderWidth:0,barPercentage:0.7,yAxisID:'y'},{type:'line',label:'Block %',data:blockPct.map(d=>d.value),borderColor:'#F4A017',backgroundColor:'transparent',borderWidth:2.5,pointRadius:0,pointHoverRadius:6,pointHoverBackgroundColor:'#F4A017',pointHoverBorderColor:'#fff',pointHoverBorderWidth:2,tension:0.3,yAxisID:'y1'}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},hover:{mode:'index',intersect:false},plugins:{legend:{display:true,position:'top'},tooltip:{...TIP,callbacks:{title:i=>i[0].label,label:ctx=>ctx.datasetIndex===0?`Blocked: $${ctx.parsed.y.toFixed(2)}B`:`Block %: ${ctx.parsed.y.toFixed(2)}%`}}},scales:{y:{...SY,title:{display:true,text:'USD Billions',color:'rgba(245,240,232,0.4)',font:{size:11}}},y1:{...SY,grid:{display:false},title:{display:true,text:'Block %',color:'rgba(245,240,232,0.4)',font:{size:11}},position:'right'},x:{...SX,ticks:{...SX.ticks,maxTicksLimit:14}}}}});
   const grossMap={},liquidMap={},blockedMap={},pctMap={};
   gross.forEach(d=>grossMap[d.obs_date]=d.value);liquid.forEach(d=>liquidMap[d.obs_date]=d.value);blocked.forEach(d=>blockedMap[d.obs_date]=d.value/1e9);blockPct.forEach(d=>pctMap[d.obs_date]=d.value);
-  const dates=[...new Set([...gross.map(d=>d.obs_date)])].sort();
+  // Audit #56: this table is titled "Monthly Reserves Data" with a "MoM
+  // Change" column, but fx_reserves reports roughly daily (business days,
+  // confirmed live), so every row used to be one DAY with the same "Mon
+  // Year" label repeated ~20x per real month, and "MoM Change" was really
+  // day-over-day. Keep only the last available day of each calendar month
+  // (a standard end-of-month convention) so each row is a genuine month
+  // and the change column means what its header says.
+  const allDates=[...new Set([...gross.map(d=>d.obs_date)])].sort();
+  const monthEndMap={};
+  allDates.forEach(dt=>{monthEndMap[dt.slice(0,7)]=dt;});  // later dates overwrite earlier ones within the same month
+  const dates=Object.values(monthEndMap).sort();
   const tbody=document.getElementById('res-tbody');
   tbody.innerHTML='';
   dates.forEach((dt,i)=>{const g=grossMap[dt],prev=i>0?grossMap[dates[i-1]]:null;const diff=(g!=null&&prev!=null)?g-prev:null;const changeHtml=diff===null?'-':diff>=0?`<span style="color:#008751">+$${diff.toFixed(2)}B</span>`:`<span style="color:#e05252">-$${Math.abs(diff).toFixed(2)}B</span>`;tbody.innerHTML+=`<tr><td>${fmt(dt)}</td><td class="num">${g!=null?'$'+Number(g).toFixed(2)+'B':'-'}</td><td class="num">${liquidMap[dt]!=null?'$'+Number(liquidMap[dt]).toFixed(2)+'B':'-'}</td><td class="num">${blockedMap[dt]!=null?'$'+Number(blockedMap[dt]).toFixed(2)+'B':'-'}</td><td class="num">${pctMap[dt]!=null?Number(pctMap[dt]).toFixed(2)+'%':'-'}</td><td>${changeHtml}</td></tr>`;});
