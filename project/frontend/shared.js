@@ -545,9 +545,14 @@ function drawSparkline(elId, series, color) {
    indicators with one correct implementation.
    ═══════════════════════════════════════════════════════════════════ */
 
-/* Fetch the full indicator catalogue (id, name, unit, source) + category. */
+/* Fetch the full indicator catalogue (id, name, unit, source) + category.
+   limit was a hardcoded 300 (audit #58-adjacent): the live indicators table
+   has grown past that to 493 rows, so ~39% of indicators were silently
+   missing from every search/dropdown/heatmap built from this. 1000 covers
+   today's count with headroom and matches PostgREST's own default page cap
+   (a higher value wouldn't return more without pagination anyway). */
 function npeCatalogue() {
-  return fetch(SHARED_SB + '/indicators?select=id,name,unit,source&limit=300',
+  return fetch(SHARED_SB + '/indicators?select=id,name,unit,source&limit=1000',
       { headers: { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY } })
     .then(function (r) { return r.json(); })
     .then(function (rows) {
@@ -556,6 +561,52 @@ function npeCatalogue() {
           return a.category.localeCompare(b.category) || a.name.localeCompare(b.name);
         });
     });
+}
+
+/* ─── Live platform-wide stats (audit #58) ───
+   "122 indicators", "12,100 records" and "1960 - Apr 2026" were hardcoded
+   across several pages and drifted badly stale (the live database has
+   grown past 490 indicators and 350,000+ observations, still growing via
+   the daily collector) -- nothing updated them as the data grew. Fetched
+   once per page load and cached in-memory; call npeApplyPlatformStats()
+   after DOMContentLoaded and give any element that cites one of these
+   figures a data-npe-stat="indicatorCount|observationCount|latestYear"
+   attribute instead of a literal number, so it can never drift silently
+   again. */
+var _npePlatformStatsPromise = null;
+function npePlatformStats() {
+  if (_npePlatformStatsPromise) return _npePlatformStatsPromise;
+  var H = { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY, Prefer: 'count=exact' };
+  function total(r) {
+    var cr = r.headers.get('content-range'); // e.g. "0-0/493"
+    var n = cr && Number(cr.split('/')[1]);
+    return Number.isFinite(n) ? n : null;
+  }
+  _npePlatformStatsPromise = Promise.all([
+    fetch(SHARED_SB + '/indicators?select=id&limit=1', { headers: H }),
+    fetch(SHARED_SB + '/observations?select=obs_date&limit=1', { headers: H }),
+    fetch(SHARED_SB + '/observations?select=obs_date&order=obs_date.desc&limit=1', { headers: H }),
+  ]).then(function (resps) {
+    return Promise.all(resps.map(function (r) { return r.json().catch(function () { return []; }); }))
+      .then(function (bodies) {
+        var latestRow = bodies[2] && bodies[2][0];
+        return {
+          indicatorCount: total(resps[0]),
+          observationCount: total(resps[1]),
+          latestYear: latestRow ? Number(latestRow.obs_date.slice(0, 4)) : null,
+        };
+      });
+  });
+  return _npePlatformStatsPromise;
+}
+
+function npeApplyPlatformStats() {
+  npePlatformStats().then(function (stats) {
+    document.querySelectorAll('[data-npe-stat]').forEach(function (el) {
+      var v = stats[el.getAttribute('data-npe-stat')];
+      if (v != null) el.textContent = v.toLocaleString('en-US');
+    });
+  }).catch(function () { /* leave static fallback text in place on failure */ });
 }
 
 function npeCategory(id) {
