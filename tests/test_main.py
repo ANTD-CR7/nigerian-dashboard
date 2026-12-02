@@ -2231,9 +2231,12 @@ import io as _io
 from fastapi import UploadFile
 
 
-def _validate(csv_text, indicator="inflation"):
+def _validate(csv_text, indicator="inflation", strict=False):
+    # Pass strict as a real bool: calling the endpoint directly (not via
+    # FastAPI) would otherwise leave it as the Form(...) default, which is
+    # truthy and would silently run in strict mode.
     upload = UploadFile(filename="t.csv", file=_io.BytesIO(csv_text.encode("utf-8")))
-    return asyncio.run(main.validate_csv(_FakeRequest(), indicator_id=indicator, file=upload))
+    return asyncio.run(main.validate_csv(_FakeRequest(), indicator_id=indicator, strict=strict, file=upload))
 
 
 def test_validate_csv_accepts_clean_rows_and_never_writes():
@@ -2514,3 +2517,55 @@ def test_fetch_paginates_past_the_1000_row_cap(monkeypatch):
     assert len(data) == 2200
     assert requested_ranges == [(0, 999), (1000, 1999), (2000, 2999)]
     main._CACHE.clear()
+
+
+# ── Validation layer wired into the CSV endpoints (audit #31) ──
+
+def _ingest(csv_text, indicator="inflation", strict=False, commit=False):
+    upload = UploadFile(filename="t.csv", file=_io.BytesIO(csv_text.encode("utf-8")))
+    return asyncio.run(main.ingest_csv(
+        _FakeRequest(), indicator_id=indicator, source="TEST",
+        commit=commit, strict=strict, file=upload))
+
+
+def test_validate_csv_flags_out_of_range_as_warning_not_rejection():
+    out = _validate("obs_date,value\n2024-01-01,20\n2024-02-01,5000\n")
+    assert out["rows_valid"] == 2          # format-valid, so still writable
+    assert out["rows_flagged"] == 1        # but the 5000% row is surfaced
+    warned = [r for r in out["rows"] if r.get("warnings")]
+    assert warned and "plausible maximum" in " ".join(warned[0]["warnings"])
+
+
+def test_validate_csv_strict_turns_warning_into_rejection():
+    upload = UploadFile(filename="t.csv", file=_io.BytesIO(b"obs_date,value\n2024-01-01,20\n2024-02-01,5000\n"))
+    out = asyncio.run(main.validate_csv(_FakeRequest(), indicator_id="inflation", strict=True, file=upload))
+    assert out["rows_rejected"] == 1
+    assert out["strict"] is True
+
+
+def test_ingest_csv_rejects_error_row_and_never_echoes_raw_row():
+    with pytest.raises(HTTPException) as exc_info:
+        _ingest("obs_date,value\n2024-01-01,20\n2099-01-01,21\n")  # future date -> error
+    assert exc_info.value.status_code == 422
+    detail = exc_info.value.detail
+    assert detail["rows_rejected"] == 1
+    # the raw CSV row/content must not be echoed back (audit #33)
+    assert "problems" in detail and detail["problems"][0]["row"] == 3
+
+
+def test_ingest_csv_accepts_clean_file():
+    out = _ingest("obs_date,value\n2024-01-01,20\n2024-02-01,21\n")
+    assert out["rows_processed"] == 2
+    assert out["rows_flagged"] == 0
+
+
+def test_ingest_csv_writes_but_flags_a_warned_row():
+    out = _ingest("obs_date,value\n2024-01-01,20\n2024-02-01,5000\n")  # out-of-range warn
+    assert out["rows_processed"] == 2      # written (not strict)
+    assert out["rows_flagged"] == 1
+
+
+def test_ingest_csv_strict_rejects_warned_row():
+    with pytest.raises(HTTPException) as exc_info:
+        _ingest("obs_date,value\n2024-01-01,20\n2024-02-01,5000\n", strict=True)
+    assert exc_info.value.status_code == 422

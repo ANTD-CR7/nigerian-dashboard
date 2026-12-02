@@ -19,6 +19,7 @@ import json
 import os
 from pathlib import Path
 
+import validation
 from .base import normalize
 from .world_bank import WorldBankConnector
 from .cbn_oil import CBNOilConnector, CBNDailyOilConnector
@@ -58,13 +59,21 @@ DEFAULT_CONNECTORS = [
 ]
 
 
-def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None):
+def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, validate_mode=None):
     connectors = connectors or DEFAULT_CONNECTORS
+    # Validation layer (audit #31). Modes: "off" (format/dedupe only, legacy),
+    # "warn" (default -- write everything but surface suspicious rows as
+    # flagged for review), "strict" (hold flagged rows too; write only clean).
+    validate_mode = (validate_mode or os.environ.get("NPE_VALIDATION", "warn")).lower()
     per_source = {}
     errors = {}
     write_errors = {}
     all_clean = []
     total_dropped = 0
+    total_flagged = 0
+    total_rejected = 0
+    all_flagged = []
+    all_rejected = []
     written = 0
 
     for c in connectors:
@@ -78,9 +87,28 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None):
             continue
 
         clean, dropped = normalize(rows)
-        per_source[c.name] = len(clean)
         total_dropped += dropped
-        all_clean.extend(clean)
+
+        # Plausibility validation on top of normalize()'s format/dedupe checks.
+        if validate_mode == "off":
+            to_write = clean
+        else:
+            accepted, flagged, rejected, vreport = validation.validate_batch(clean)
+            total_flagged += len(flagged)
+            total_rejected += len(rejected)
+            all_flagged.extend(vreport["flagged_detail"])
+            all_rejected.extend(vreport["rejected_detail"])
+            if flagged or rejected:
+                # Loud, so the scheduled run's log makes problems visible
+                # instead of silently writing them (the #31 failure mode).
+                print(f"[validation] {c.name}: {len(flagged)} flagged, "
+                      f"{len(rejected)} rejected (mode={validate_mode})")
+            # warn: write accepted + flagged (surfaced, not hidden).
+            # strict: hold flagged too -- write only clean rows.
+            to_write = accepted + flagged if validate_mode == "warn" else accepted
+
+        per_source[c.name] = len(to_write)
+        all_clean.extend(to_write)
 
         # Writing is per-connector too, for the same reason: one connector's
         # bad batch (e.g. a numeric overflow) must not abort every other
@@ -88,7 +116,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None):
         # weekly scheduled run, where nobody is watching it live.
         if write_db:
             try:
-                written += _upsert(clean)
+                written += _upsert(to_write)
             except Exception as exc:
                 write_errors[c.name] = f"{type(exc).__name__}: {exc}"
 
@@ -100,6 +128,11 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None):
         "collected_at": stamp,
         "rows": len(all_clean),
         "dropped_invalid": total_dropped,
+        "validation_mode": validate_mode,
+        "flagged": total_flagged,
+        "rejected_by_validation": total_rejected,
+        "flagged_detail": all_flagged,
+        "rejected_detail": all_rejected,
         "per_source": per_source,
         "errors": errors,
         "write_errors": write_errors,
@@ -110,6 +143,9 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None):
     summary = {
         "rows": len(all_clean),
         "dropped": total_dropped,
+        "validation_mode": validate_mode,
+        "flagged": total_flagged,
+        "rejected_by_validation": total_rejected,
         "per_source": per_source,
         "errors": errors,
         "write_errors": write_errors,
