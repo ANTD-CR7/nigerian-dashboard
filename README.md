@@ -9,9 +9,10 @@ Built as a Final Year Project (BSc Computer Science) at **Caleb University, Imot
 by **Taoheed Abdulmanan Olaosebikan** (2026).
 
 > **Scope note.** This is a working prototype and a controlled case-study dataset, not
-> national infrastructure. It performs no AI/ML and is not a real-time market feed; data
-> is collected manually from published sources and ingested via CSV/API. The value is in
-> the aggregation, standardisation, analytics and open-API layers on top of that data.
+> national infrastructure. It performs no AI/ML and is not a real-time market feed; an
+> automated daily pipeline pulls from published sources, but each source only publishes on
+> its own schedule, so figures can lag the present. The value is in the aggregation,
+> standardisation, analytics and open-API layers on top of that data.
 
 ---
 
@@ -28,9 +29,12 @@ by **Taoheed Abdulmanan Olaosebikan** (2026).
 
 ## What's inside the data
 
-- **122 indicators**, **~12,100 observations**.
+- **Hundreds of indicators** across hundreds of thousands of observations, growing daily
+  (exact counts are served live at `GET /api/v1/coverage`, not restated here where they'd
+  go stale).
 - **Sources:** Central Bank of Nigeria (CBN), National Bureau of Statistics (NBS),
-  World Bank Open Data.
+  World Bank Open Data, Debt Management Office (DMO), FMDQ, IMF, Budget Office of the
+  Federation.
 - **Coverage** (varies by indicator):
 
 | Domain | Indicators | Frequency | Range | Source |

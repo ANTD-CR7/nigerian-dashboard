@@ -210,6 +210,12 @@ class NBSCPIStateConnector(Connector):
     source_label = "NBS"
 
     def fetch(self, start_year: int = 2015):
+        # Audit #90: each of these bare "except Exception: continue"/plain
+        # "continue" points had no count or log, so a systematic break (a
+        # changed file format, a renamed sheet) would look identical to
+        # "legitimately no new data" -- the run would just silently yield
+        # fewer rows with no signal why.
+        seen = skipped = 0
         payload = json.loads(_get(RESOURCES_URL))
         for resource in payload.get("resources", []):
             title = str(resource.get("title", "")).strip()
@@ -217,20 +223,25 @@ class NBSCPIStateConnector(Connector):
             url = resource.get("url")
             if not TITLE_RE.match(title) or not url or filename.lower().endswith(".pdf"):
                 continue
+            seen += 1
 
             try:
                 raw = _get(url)
             except Exception:
+                skipped += 1
                 continue
             xlsx_bytes = _extract_xlsx_bytes(raw, filename)
             if not xlsx_bytes:
+                skipped += 1
                 continue
 
             try:
                 wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes), data_only=True)
             except Exception:
+                skipped += 1
                 continue
             if "Table-5" not in wb.sheetnames:
+                skipped += 1
                 continue
             ws = wb["Table-5"]
 
@@ -257,3 +268,5 @@ class NBSCPIStateConnector(Connector):
                             "value": value,
                             "source": "NBS",
                         }
+        if skipped:
+            print(f"[{self.name}] skipped {skipped} of {seen} resources (fetch/parse errors)")

@@ -246,17 +246,27 @@ class DMOPublicDebtConnector(Connector):
     source_label = "DMO"
 
     def fetch(self, start_year: int = 2015):
+        # Audit #90: a bare "except Exception: continue" per document with no
+        # count or log meant a systematic break (e.g. DMO changing its table
+        # layout) would look identical to "legitimately no new data" -- the
+        # run would just silently yield fewer rows with no signal why.
+        seen = skipped = 0
         for resource_id, slug in _iter_resources():
+            seen += 1
             doc_url = f"{BASE_URL}/{resource_id}-{slug}"
             try:
                 raw = _get(f"{doc_url}/file", referer=doc_url)
                 parsed = _parse_debt_document(raw)
             except Exception:
+                skipped += 1
                 continue
             if parsed is None:
+                skipped += 1
                 continue
             obs_date, (usd, ngn) = parsed
             for suffix, (ext, dom, grand) in (("usd", usd), ("ngn", ngn)):
                 yield {"indicator_id": f"dmo_total_external_debt_{suffix}", "obs_date": obs_date, "value": ext, "source": "DMO"}
                 yield {"indicator_id": f"dmo_total_domestic_debt_{suffix}", "obs_date": obs_date, "value": dom, "source": "DMO"}
                 yield {"indicator_id": f"dmo_total_public_debt_{suffix}", "obs_date": obs_date, "value": grand, "source": "DMO"}
+        if skipped:
+            print(f"[{self.name}] skipped {skipped} of {seen} resources (fetch/parse errors)")

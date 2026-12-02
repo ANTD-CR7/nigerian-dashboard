@@ -152,11 +152,18 @@ class FMDQNIBORConnector(Connector):
         self.lookback_days = lookback_days
 
     def fetch(self, start_year: int = 2015):
+        # Audit #90: a bare "except Exception: continue" per resource with no
+        # count or log meant a systematic break (e.g. the site changing its
+        # file format) would look identical to "legitimately no new data" --
+        # the run would just silently yield fewer rows with no signal why.
+        seen = skipped = 0
         for url in _iter_resources(self.lookback_days):
+            seen += 1
             try:
                 raw = _get(url)
                 rows = list(_parse_nibor_file(raw))
             except Exception:
+                skipped += 1
                 continue
             for tenor, obs_date, rate in rows:
                 suffix = TENOR_MAP.get(tenor)
@@ -168,3 +175,5 @@ class FMDQNIBORConnector(Connector):
                     "value": rate,
                     "source": "FMDQ",
                 }
+        if skipped:
+            print(f"[{self.name}] skipped {skipped} of {seen} resources (fetch/parse errors)")

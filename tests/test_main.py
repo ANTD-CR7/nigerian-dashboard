@@ -1360,6 +1360,37 @@ def test_nbs_cpi_state_connector_extracts_xlsx_from_zip_and_skips_pdf(monkeypatc
     assert by_id[("nbs_cpi_lagos_food", "2024-11-01")] == pytest.approx(140.0)
 
 
+def test_nbs_cpi_state_connector_skips_unfetchable_resource_without_aborting(monkeypatch, capsys):
+    """One resource that fails to download must not abort the whole run --
+    the other, good, resource must still be yielded -- and (audit #90) the
+    skip must be visible in the run's own output."""
+    import json
+
+    from collectors import nbs_cpi_state as nbs
+
+    good_bytes = _make_cpi_workbook(title_row=1, old_era_header=False)
+    resources = {"resources": [
+        {"title": "September 2025 CPI Report", "filename": "bad.xlsx", "url": "http://x/bad"},
+        {"title": "October 2025 CPI Report", "filename": "good.xlsx", "url": "http://x/good"},
+    ]}
+
+    def fake_get(url, timeout=90.0):
+        if url == nbs.RESOURCES_URL:
+            return json.dumps(resources).encode()
+        if url == "http://x/bad":
+            raise ConnectionError("simulated failure")
+        if url == "http://x/good":
+            return good_bytes
+        raise AssertionError(f"unexpected url {url}")
+
+    monkeypatch.setattr(nbs, "_get", fake_get)
+    rows = list(nbs.NBSCPIStateConnector().fetch())
+
+    by_id = {(r["indicator_id"], r["obs_date"]): r["value"] for r in rows}
+    assert by_id[("nbs_cpi_lagos_food", "2024-11-01")] == pytest.approx(140.0)
+    assert "skipped 1 of 2" in capsys.readouterr().out
+
+
 def test_dmo_select_debt_figures_2014_variant():
     """2014's layout combines External+Domestic-FGN into an orphaned
     "Sub-Total" (no domestic/external keyword of its own) before a
@@ -1486,9 +1517,10 @@ def test_dmo_iter_resources_pagination_stops_when_no_new_links(monkeypatch):
     assert resources == [("20", "q1"), ("19", "q0")]
 
 
-def test_dmo_connector_skips_unparseable_resource_without_aborting(monkeypatch):
+def test_dmo_connector_skips_unparseable_resource_without_aborting(monkeypatch, capsys):
     """One bad/unparseable quarterly document must not abort the whole
-    run -- the other, good, documents must still be yielded."""
+    run -- the other, good, documents must still be yielded -- and (audit
+    #90) the skip must be visible in the run's own output."""
     from collectors import dmo_public_debt as dmo
 
     def fake_iter_resources():
@@ -1515,6 +1547,7 @@ def test_dmo_connector_skips_unparseable_resource_without_aborting(monkeypatch):
         "dmo_total_external_debt_usd", "dmo_total_domestic_debt_usd", "dmo_total_public_debt_usd",
         "dmo_total_external_debt_ngn", "dmo_total_domestic_debt_ngn", "dmo_total_public_debt_ngn",
     }
+    assert "skipped 1 of 2" in capsys.readouterr().out
 
 
 def _make_nibor_workbook(date_header="DATE", rows=None):
@@ -1613,8 +1646,10 @@ def test_fmdq_iter_resources_stops_at_lookback_window(monkeypatch):
     assert unbounded == ["http://x/p1a.xlsx", "http://x/p1b.xlsx", "http://x/p2a.xlsx"]  # goes through page 2, stops on empty page 3
 
 
-def test_fmdq_nibor_connector_skips_unparseable_file_without_aborting(monkeypatch):
-    """One bad/unparseable daily file must not abort the whole run."""
+def test_fmdq_nibor_connector_skips_unparseable_file_without_aborting(monkeypatch, capsys):
+    """One bad/unparseable daily file must not abort the whole run, and
+    (audit #90) the skip must be visible in the run's own output -- the old
+    bare except/continue gave no signal that anything was skipped at all."""
     from collectors import fmdq_nibor as fmdq
 
     def fake_iter_resources(lookback_days):
@@ -1638,6 +1673,7 @@ def test_fmdq_nibor_connector_skips_unparseable_file_without_aborting(monkeypatc
     rows = list(fmdq.FMDQNIBORConnector().fetch())
     assert len(rows) == 1
     assert rows[0]["indicator_id"] == "fmdq_nibor_on"
+    assert "skipped 1 of 2" in capsys.readouterr().out
 
 
 def test_budget_office_select_revenue_and_deficit_2018_labels():
@@ -1728,9 +1764,10 @@ def test_budget_office_get_raises_on_truncated_download(monkeypatch):
         bo._get_once("http://x/file.pdf", timeout=10.0)
 
 
-def test_budget_office_connector_skips_unparseable_document_without_aborting(monkeypatch):
+def test_budget_office_connector_skips_unparseable_document_without_aborting(monkeypatch, capsys):
     """One bad/unparseable/truncated document must not abort the whole
-    run -- the other, good, documents must still be yielded."""
+    run -- the other, good, documents must still be yielded -- and (audit
+    #90) the skip must be visible in the run's own output."""
     from collectors import budget_office as bo
 
     def fake_iter_resources():
@@ -1754,6 +1791,7 @@ def test_budget_office_connector_skips_unparseable_document_without_aborting(mon
     rows = list(bo.BudgetOfficeConnector().fetch())
     assert len(rows) == 2
     assert {r["indicator_id"] for r in rows} == {"budgetoffice_revenue_actual", "budgetoffice_fiscal_deficit_actual"}
+    assert "skipped 1 of 2" in capsys.readouterr().out
 
 
 def test_collector_runner_writes_demo_safe_snapshot(tmp_path):
