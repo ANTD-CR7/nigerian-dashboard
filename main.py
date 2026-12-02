@@ -1272,7 +1272,7 @@ Auth: none. CORS: open. Format: JSON. Every JSON response includes a HATEOAS `_l
 Read endpoints (GET, all under /api/v1/): /summary, /gdp, /inflation, /exchange-rate, /interest-rate,
 /fx-reserves, /currency-circulation, /nfem, /multicurrency, /gdp-sectors, /cbn-balance-sheet, /analytics,
 /analytics/{indicator_id} (trend + Holt-Winters forecast), /forecast/{indicator_id} (Holt-Winters with
-95% prediction intervals), /decompose/{indicator_id} (seasonal decomposition), /leadlag (lead/lag
+an approximate 95% range), /decompose/{indicator_id} (seasonal decomposition), /leadlag (lead/lag
 cross-correlation), /reconcile (which concepts have more than one institution's figure tracked),
 /reconcile/{concept} (where two institutions disagree on the same concept, at every shared date --
 never a winner, never an average), /coverage, /export/{indicator_id} (CSV).

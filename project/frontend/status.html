@@ -67,6 +67,7 @@
     <p class="chart-context">The dashboard is deployed to two independent static hosts so a single provider's outage (like the GitHub Pages connectivity issue on 26 June 2026) doesn't take the whole site down.</p>
     <div class="status-row" id="row-ghpages"><span class="status-dot status-pending" id="dot-ghpages"></span><div><div class="status-name">GitHub Pages (primary)</div><div class="status-detail" id="detail-ghpages">Checking… · <a href="https://antd-cr7.github.io/nigerian-dashboard/" style="color:var(--green-text);">antd-cr7.github.io/nigerian-dashboard</a></div></div></div>
     <div class="status-row" id="row-cfpages"><span class="status-dot status-pending" id="dot-cfpages"></span><div><div class="status-name">Cloudflare Pages (mirror)</div><div class="status-detail" id="detail-cfpages">Checking… · <a href="https://npedata.pages.dev/" style="color:var(--green-text);">npedata.pages.dev</a></div></div></div>
+    <div class="status-row" id="row-netlify"><span class="status-dot status-pending" id="dot-netlify"></span><div><div class="status-name">Netlify (mirror)</div><div class="status-detail" id="detail-netlify">Checking… · <a href="https://boisterous-unicorn-f91b6b.netlify.app/" style="color:var(--green-text);">boisterous-unicorn-f91b6b.netlify.app</a></div></div></div>
     <div class="source-note">Both hosts deploy the same static files from the GitHub repository.</div>
   </div>
 
@@ -110,13 +111,33 @@ async function checkApi(){
     document.getElementById('detail-api').textContent='Unreachable — '+err.message+' (Render free tier may be cold-starting; try reloading in ~30s)';
   }
 }
-async function checkMirror(url,dotId,detailId,linkLabel){
+async function checkMirror(url,dotId,detailId,linkLabel,corsSupported){
+  // Audit #129: a no-cors probe always resolves successfully for any
+  // reachable server regardless of HTTP status -- an opaque response
+  // can't be inspected, so this could only ever detect "completely
+  // unreachable", never a broken/misconfigured deploy serving errors
+  // or wrong content. Where the real HTTP status CAN be read (same-
+  // origin, or a host with CORS enabled on /health.json -- Netlify and
+  // Cloudflare Pages both support custom headers, see _headers/
+  // netlify.toml), do a real fetch and check r.ok. GitHub Pages cannot
+  // set custom response headers at all (confirmed live), so a genuine
+  // cross-origin check of it is impossible; that path is labelled
+  // honestly as "reachable" rather than claimed as a full health check.
   const t0=performance.now();
+  const sameOrigin=(()=>{try{return new URL(url).origin===window.location.origin;}catch(e){return false;}})();
   try{
-    await fetch(url,{mode:'no-cors',cache:'no-store'});
-    const ms=Math.round(performance.now()-t0);
-    setDot(dotId,'status-up');
-    document.getElementById(detailId).innerHTML=`Online · responded in ${ms}ms · <a href="${url}" style="color:var(--green-text);">${linkLabel}</a>`;
+    if(sameOrigin||corsSupported){
+      const r=await fetch(url+'health.json',{cache:'no-store'});
+      const ms=Math.round(performance.now()-t0);
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      setDot(dotId,'status-up');
+      document.getElementById(detailId).innerHTML=`Online · responded in ${ms}ms · <a href="${url}" style="color:var(--green-text);">${linkLabel}</a>`;
+    }else{
+      await fetch(url,{mode:'no-cors',cache:'no-store'});
+      const ms=Math.round(performance.now()-t0);
+      setDot(dotId,'status-amber');
+      document.getElementById(detailId).innerHTML=`Reachable (no CORS support on this host, so HTTP status can't be checked) · ${ms}ms · <a href="${url}" style="color:var(--green-text);">${linkLabel}</a>`;
+    }
   }catch(err){
     setDot(dotId,'status-down');
     document.getElementById(detailId).innerHTML=`Unreachable — ${err.message} · <a href="${url}" style="color:var(--green-text);">${linkLabel}</a>`;
@@ -139,8 +160,9 @@ async function freshness(){
 }
 checkSupabase();
 checkApi();
-checkMirror('https://antd-cr7.github.io/nigerian-dashboard/','dot-ghpages','detail-ghpages','antd-cr7.github.io/nigerian-dashboard');
-checkMirror('https://npedata.pages.dev/','dot-cfpages','detail-cfpages','npedata.pages.dev');
+checkMirror('https://antd-cr7.github.io/nigerian-dashboard/','dot-ghpages','detail-ghpages','antd-cr7.github.io/nigerian-dashboard',false);
+checkMirror('https://npedata.pages.dev/','dot-cfpages','detail-cfpages','npedata.pages.dev',true);
+checkMirror('https://boisterous-unicorn-f91b6b.netlify.app/','dot-netlify','detail-netlify','boisterous-unicorn-f91b6b.netlify.app',true);
 freshness();
 </script>
 <script src="shared.js"></script>

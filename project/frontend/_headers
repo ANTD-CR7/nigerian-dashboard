@@ -80,3 +80,12 @@
 
 /embed.html
   Content-Security-Policy: frame-ancestors *
+
+# Lets status.html, cross-origin from any of this site's other mirrors, do
+# a real fetch() here instead of a no-cors probe (audit #129): no-cors
+# always resolves successfully for any reachable server regardless of HTTP
+# status, so it could only ever detect "completely unreachable", not a
+# broken/misconfigured deploy serving errors. No overlap with the page
+# rules above (no wildcard here), so nothing to join/override/detach.
+/health.json
+  Access-Control-Allow-Origin: *
