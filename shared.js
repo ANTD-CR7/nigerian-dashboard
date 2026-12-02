@@ -1089,12 +1089,19 @@ function attachChartTools(canvasId, opts) {
   });
 
   mkBtn('” Cite', 'Copy an APA-style citation for this data', function () {
+    // Audit #131: this used to credit CBN/NBS as the "author" of a [Data
+    // set] published in the CURRENT year at NPEDATA's own URL -- wrong on
+    // both counts. CBN/NBS/World Bank publish the underlying figures on
+    // their own schedule, not "this year" at npedata's url; NPEDATA
+    // compiles/aggregates them. Attribute each party to what it actually
+    // did, and don't assert a publication year this tool has no real data
+    // for (that needs a per-observation date no caller passes in yet).
     var now = new Date();
     var retrieved = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     var org = NPE_SOURCE_ORGS[opts.source] || opts.source || 'Central Bank of Nigeria / National Bureau of Statistics';
-    var cite = org + '. (' + now.getFullYear() + '). ' + (opts.name || 'Nigerian economic data') +
-      ' [Data set]. NPEDATA — Nigerian Public Economic Data Aggregation and Analytics Platform. ' +
-      'Retrieved ' + retrieved + ', from ' + window.location.href.split('?')[0];
+    var cite = 'NPEDATA — Nigerian Public Economic Data Aggregation and Analytics Platform. ' +
+      (opts.name || 'Nigerian economic data') + ' [Data set, compiled from ' + org + ']. ' +
+      'Original data published by ' + org + '; retrieved ' + retrieved + ' from ' + window.location.href.split('?')[0];
     npeCopy(cite, 'APA citation copied to clipboard');
   });
 
