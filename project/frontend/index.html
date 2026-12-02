@@ -390,11 +390,11 @@
       <p class="chart-context">Shown as two aligned panels, each on its own scale — deliberately <em>not</em> forced onto one shared axis, which would distort the comparison. Read them top to bottom: as the Naira weakened (lower panel), inflation rose (upper panel).</p>
       <div class="sm-panel">
         <div class="sm-panel-head"><span class="sm-dot" style="background:#F4A017"></span>Headline inflation — % year-on-year</div>
-        <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-infp">Loading…</div><canvas id="chart-infpanel" style="display:none"></canvas></div>
+        <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-infp">Loading…</div><canvas id="chart-infpanel" style="display:none" aria-label="Inflation panel chart" role="img"></canvas></div>
       </div>
       <div class="sm-panel">
         <div class="sm-panel-head"><span class="sm-dot" style="background:#4a9eff"></span>Exchange rate — ₦ per US$ <span class="sm-hint">· higher = weaker Naira</span></div>
-        <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-fxp">Loading…</div><canvas id="chart-fxpanel" style="display:none"></canvas></div>
+        <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-fxp">Loading…</div><canvas id="chart-fxpanel" style="display:none" aria-label="Exchange rate panel chart" role="img"></canvas></div>
       </div>
       <div class="source-note">Source: NBS (inflation) · CBN (exchange rate) · Monthly, 2020–2026 · Dashed markers show the COVID-19 shock and the June 2023 FX reform.</div>
     </div>
@@ -404,7 +404,7 @@
         <p class="chart-context" style="font-size:0.75rem;margin-bottom:12px;">COVID-19 contraction (-6.10%, Q2 2020) to recovery (3.97%, Q4 2024).</p>
         <div class="chart-wrap-sm">
           <div class="chart-loading" id="loading-gdp">Loading…</div>
-          <canvas id="chart-gdp" style="display:none"></canvas>
+          <canvas id="chart-gdp" style="display:none" aria-label="GDP growth rate chart" role="img"></canvas>
         </div>
       </div>
       <div class="chart-card">
@@ -412,7 +412,7 @@
         <p class="chart-context" style="font-size:0.75rem;margin-bottom:12px;">Peaked at 34.80% in December 2024 — the highest since the 1990s.</p>
         <div class="chart-wrap-sm">
           <div class="chart-loading" id="loading-inf">Loading…</div>
-          <canvas id="chart-inf" style="display:none"></canvas>
+          <canvas id="chart-inf" style="display:none" aria-label="Inflation rate chart" role="img"></canvas>
         </div>
         <button class="btn-chart-reset" id="reset-inf">↺ Reset Zoom</button>
       </div>
@@ -421,7 +421,7 @@
         <p class="chart-context" style="font-size:0.75rem;margin-bottom:12px;">Lost over 70% of its value between May 2023 and January 2024.</p>
         <div class="chart-wrap-sm">
           <div class="chart-loading" id="loading-fx">Loading…</div>
-          <canvas id="chart-fx" style="display:none"></canvas>
+          <canvas id="chart-fx" style="display:none" aria-label="Exchange rate chart" role="img"></canvas>
         </div>
         <button class="btn-chart-reset" id="reset-fx">↺ Reset Zoom</button>
       </div>
@@ -430,7 +430,7 @@
         <p class="chart-context" style="font-size:0.75rem;margin-bottom:12px;">Raised from 11.5% to 27.5% between 2022 and 2024 to fight inflation.</p>
         <div class="chart-wrap-sm">
           <div class="chart-loading" id="loading-mpr">Loading…</div>
-          <canvas id="chart-mpr" style="display:none"></canvas>
+          <canvas id="chart-mpr" style="display:none" aria-label="Monetary Policy Rate chart" role="img"></canvas>
         </div>
         <button class="btn-chart-reset" id="reset-mpr">↺ Reset Zoom</button>
       </div>
@@ -498,7 +498,7 @@
       </div>
       <div class="chart-wrap-sm" style="margin-top:16px;">
         <div class="chart-loading" id="loading-forecast">Loading…</div>
-        <canvas id="chart-forecast" style="display:none"></canvas>
+        <canvas id="chart-forecast" style="display:none" aria-label="Forecast chart for the selected indicator" role="img"></canvas>
       </div>
     </div>
 
@@ -537,7 +537,7 @@
       <h2>Project</h2>
       <p>Caleb University FYP 2026</p>
       <p>Computer Science · COSIS</p>
-      <a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a>
+      <a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a><a href="privacy.html">Privacy</a>
     </div>
   </div>
   <div class="footer-bottom">
