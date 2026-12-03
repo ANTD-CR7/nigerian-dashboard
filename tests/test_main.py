@@ -200,6 +200,22 @@ def test_analytics_for_computes_rising_trend_and_forecast(monkeypatch):
     assert result["forecast_model"]["method"] == "holt_linear_trend"
 
 
+def test_analytics_for_trend_direction_is_scale_aware_not_fixed_threshold(monkeypatch):
+    """Audit #42: a fixed +/-0.05 absolute-slope threshold called a 60% rise
+    over the window "stable" for a small-scale series (slope=0.03 here).
+    The direction must be judged relative to the series' own magnitude."""
+    series = [
+        {"obs_date": "2024-01-01", "value": 0.10},
+        {"obs_date": "2024-02-01", "value": 0.13},
+        {"obs_date": "2024-03-01", "value": 0.16},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *args, **kwargs: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *args, **kwargs: series)
+    result = main.analytics_for("inflation", "2024-01-01", "2024-03-31", periods=1)
+    assert result["trend"]["slope_per_period"] == pytest.approx(0.03)
+    assert result["trend"]["direction"] == "rising"
+
+
 def test_analytics_for_year_over_year_change(monkeypatch):
     series = [
         {"obs_date": "2023-06-01", "value": 20.0},
@@ -470,10 +486,25 @@ def test_collector_normalize_dedups_and_drops_invalid():
         {"indicator_id": "bad", "obs_date": "not-a-date", "value": 1, "source": "x"},               # bad date
         {"indicator_id": "inf", "obs_date": "2023-01-01", "value": float("inf"), "source": "x"},     # non-finite
     ]
-    clean, dropped = normalize(rows)
+    clean, dropped, conflicts = normalize(rows)
     assert len(clean) == 1
     assert clean[0]["value"] == 200.0  # uniqueness rule: last write wins
     assert dropped == 2
+    assert conflicts == 1  # audit #121: the (wb_gdp_usd, 2023-01-01) value clash is counted
+
+
+def test_collector_normalize_does_not_count_exact_duplicate_as_conflict():
+    """Audit #121: a harmless re-fetch of the exact same row (same value)
+    must not be counted as a conflict -- only a genuine value clash should."""
+    from collectors.base import normalize
+    rows = [
+        {"indicator_id": "cfa_buying", "obs_date": "2023-01-01", "value": 2.28, "source": "CBN"},
+        {"indicator_id": "cfa_buying", "obs_date": "2023-01-01", "value": 2.28, "source": "CBN"},
+    ]
+    clean, dropped, conflicts = normalize(rows)
+    assert len(clean) == 1
+    assert dropped == 0
+    assert conflicts == 0
 
 
 def test_cbn_oil_connector_yields_all_three_series(monkeypatch):

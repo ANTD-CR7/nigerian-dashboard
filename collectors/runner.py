@@ -71,6 +71,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
     write_errors = {}
     all_clean = []
     total_dropped = 0
+    total_conflicts = 0
     total_flagged = 0
     total_rejected = 0
     all_flagged = []
@@ -87,8 +88,15 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
             errors[c.name] = f"{type(exc).__name__}: {exc}"
             continue
 
-        clean, dropped = normalize(rows)
+        clean, dropped, conflicts = normalize(rows)
         total_dropped += dropped
+        total_conflicts += conflicts
+        if conflicts:
+            # Audit #121: a (indicator_id, obs_date) pair with two different
+            # raw values was silently decided by last-write-wins -- loud here
+            # for the same reason flagged/rejected validation rows are loud.
+            print(f"[normalize] {c.name}: {conflicts} (indicator_id, obs_date) "
+                  f"pair(s) had conflicting values, resolved last-write-wins")
 
         # Plausibility validation on top of normalize()'s format/dedupe checks.
         if validate_mode == "off":
@@ -129,6 +137,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
         "collected_at": stamp,
         "rows": len(all_clean),
         "dropped_invalid": total_dropped,
+        "duplicate_conflicts": total_conflicts,
         "validation_mode": validate_mode,
         "flagged": total_flagged,
         "rejected_by_validation": total_rejected,
@@ -144,6 +153,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
     summary = {
         "rows": len(all_clean),
         "dropped": total_dropped,
+        "duplicate_conflicts": total_conflicts,
         "validation_mode": validate_mode,
         "flagged": total_flagged,
         "rejected_by_validation": total_rejected,

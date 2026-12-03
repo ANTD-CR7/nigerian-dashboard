@@ -1081,10 +1081,18 @@ def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
             "method": hw["method"],
         })
 
+    # Audit #42: a fixed +/-0.05 threshold on the raw slope ignores the
+    # series' own scale -- meaningless noise for a billions-of-naira
+    # balance-sheet series (always "stable"), over-sensitive for a
+    # single-digit interest-rate series. Threshold on the slope relative
+    # to the series' own mean magnitude instead, so the call is scale-aware
+    # across indicators with wildly different units.
+    mean_abs = sum(abs(v) for v in values) / n if n else 0.0
+    relative_slope = slope / mean_abs if mean_abs else slope
     direction = "stable"
-    if slope > 0.05:
+    if relative_slope > 0.005:
         direction = "rising"
-    elif slope < -0.05:
+    elif relative_slope < -0.005:
         direction = "falling"
 
     context = _rater_context(indicator_id)
