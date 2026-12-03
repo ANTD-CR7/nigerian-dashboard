@@ -415,12 +415,19 @@ async function runLeadLag(){
   const cc=npeCrossCorr(common.map(d=>xm[d]), common.map(d=>ym[d]), maxLag);
   const xn=(LLMAP[xid]||{name:xid}).name, yn=(LLMAP[yid]||{name:yid}).name;
   const b=cc.best, absL=Math.abs(b.lag);
+  // Audit #47: "period(s)" is a bare count of shared-date steps with no
+  // indication of what one step of real time actually is -- the same
+  // "lag=3" means three different things for two daily series, two
+  // monthly series, or a daily/monthly pair. Report the real median gap
+  // between the shared dates so a lag has a concrete, honest time scale.
+  const gapDays=npeMedianGapDays(common.map(d=>({obs_date:d})));
+  const gapLabel=gapDays!=null?` (~${Math.round(gapDays)} day${Math.round(gapDays)===1?'':'s'}/${npeFreq(gapDays)})`:'';
   let verdict;
-  if(cc.relationship==='x_leads_y') verdict=`<strong>${llEsc(xn)}</strong> appears to lead <strong>${llEsc(yn)}</strong> by <strong>${absL}</strong> period(s) — its past moves line up with ${llEsc(yn)}'s present (r = ${b.r.toFixed(3)}).`;
-  else if(cc.relationship==='y_leads_x') verdict=`<strong>${llEsc(yn)}</strong> appears to lead <strong>${llEsc(xn)}</strong> by <strong>${absL}</strong> period(s) (r = ${b.r.toFixed(3)}).`;
+  if(cc.relationship==='x_leads_y') verdict=`<strong>${llEsc(xn)}</strong> appears to lead <strong>${llEsc(yn)}</strong> by <strong>${absL}</strong> period(s)${gapLabel} — its past moves line up with ${llEsc(yn)}'s present (r = ${b.r.toFixed(3)}).`;
+  else if(cc.relationship==='y_leads_x') verdict=`<strong>${llEsc(yn)}</strong> appears to lead <strong>${llEsc(xn)}</strong> by <strong>${absL}</strong> period(s)${gapLabel} (r = ${b.r.toFixed(3)}).`;
   else verdict=`<strong>${llEsc(xn)}</strong> and <strong>${llEsc(yn)}</strong> move together with no lead detected (r = ${b.r.toFixed(3)}).`;
   const v=document.getElementById('ll-verdict'); v.style.display='block';
-  v.innerHTML=`<div class="insight-label">Strongest relationship at lag ${b.lag}</div><p>${verdict}</p><p style="font-size:0.72rem;color:var(--slate);margin-top:6px;">Based on ${common.length} overlapping observations. Correlation is not causation.</p>`;
+  v.innerHTML=`<div class="insight-label">Strongest relationship at lag ${b.lag}</div><p>${verdict}</p><p style="font-size:0.72rem;color:var(--slate);margin-top:6px;">Based on ${common.length} overlapping observations. Correlates raw levels, which can show a strong apparent lead/lag that's really just both series sharing a long-run trend. Correlation is not causation.</p>`;
   load.style.display='none';
   const cv=document.getElementById('ll-chart'); cv.style.display='block';
   if(llChart)llChart.destroy();

@@ -39,11 +39,11 @@ by **Taoheed Abdulmanan Olaosebikan** (2026).
 
 | Domain | Indicators | Frequency | Range | Source |
 |---|---|---|---|---|
-| Exchange rate (NGN/USD) | official monthly avg | monthly | 2020–2026 | CBN |
+| Exchange rate (NGN/USD) | official rate | daily | 2001–2026 | CBN |
 | Multi-currency | 11 currencies × buying/central/selling | monthly | 2020–2026 (AED: Jan–Apr 2026) | CBN |
 | NFEM | daily closing/high/low/weighted avg + turnover | daily | Dec 2024–Apr 2026 (348 sessions) | CBN |
 | Monetary Policy Rate | MPR | per MPC meeting | 2020–2025 | CBN |
-| FX reserves | gross / liquid / blocked | monthly | 2020–2026 | CBN |
+| FX reserves | gross / liquid / blocked | daily | 2020–2026 | CBN |
 | CBN balance sheet | 6 line items | monthly | 2005–2023 (₦'000) | CBN |
 | Annual financial statement | assets, reserves, surplus, income… | annual | 1960–2012 (₦ million) | CBN |
 | Currency in circulation | total | monthly | 2002–2024 (₦ million) | CBN |
