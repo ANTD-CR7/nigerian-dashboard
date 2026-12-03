@@ -1207,7 +1207,8 @@ var NPE_EVENTS = [
   // Audit #132: a methodology break, not a one-off event -- NBS rebased
   // the CPI to base year 2024, first released Feb 2025. Figures before
   // and after this date are not directly comparable (see #15/#16).
-  { date: '2025-02', label: 'CPI rebased (new base year)', color: '#4a9eff' }
+  { date: '2025-02', label: 'CPI rebased (new base year)', color: '#4a9eff' },
+  { date: '2025-07', label: 'GDP rebasing (2019 base)', color: '#F5A623' }
 ];
 /* Returns Chart.js annotation objects for every registry event that falls
    inside the plotted dates (ISO strings, ascending). */
