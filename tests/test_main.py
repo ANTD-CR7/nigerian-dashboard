@@ -200,6 +200,80 @@ def test_analytics_for_computes_rising_trend_and_forecast(monkeypatch):
     assert result["forecast_model"]["method"] == "holt_linear_trend"
 
 
+def test_analytics_for_forecast_dates_step_by_real_days_for_daily_series(monkeypatch):
+    """Regression for #43: forecast dates used to always advance by
+    meta["period_months"] months regardless of frequency -- for a daily
+    series (exchange_rate) this meant each forecast step jumped a full
+    month into the future while claiming to be the next daily point."""
+    series = [
+        {"obs_date": "2024-01-01", "value": 1000.0},
+        {"obs_date": "2024-01-02", "value": 1001.0},
+        {"obs_date": "2024-01-03", "value": 1002.0},
+        {"obs_date": "2024-01-04", "value": 1003.0},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *a, **k: series)
+    result = main.analytics_for("exchange_rate", "2024-01-01", "2024-01-04", periods=3)
+    dates = [f["obs_date"] for f in result["forecast"]]
+    assert dates == ["2024-01-05", "2024-01-06", "2024-01-07"]
+
+
+def test_analytics_for_skips_forecast_for_policy_decision_frequency(monkeypatch):
+    """Regression for #43: MPR only changes at irregular MPC meeting
+    dates, not on a fixed time interval -- projecting "the next period"
+    is meaningless for it, so forecasting is skipped with a reason
+    instead of fabricating a number with a misleadingly precise date."""
+    series = [
+        {"obs_date": "2024-01-01", "value": 18.75},
+        {"obs_date": "2024-03-01", "value": 22.75},
+        {"obs_date": "2024-05-01", "value": 24.75},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *a, **k: series)
+    result = main.analytics_for("mpr", "2024-01-01", "2024-05-01", periods=3)
+    assert result["forecast"] == []
+    assert result["forecast_model"] is None
+    assert result["forecast_skipped_reason"] is not None
+
+
+def test_get_forecast_endpoint_steps_dates_by_real_days_for_daily_series(monkeypatch):
+    """Regression for #43 on the dedicated /api/v1/forecast/{id} endpoint
+    (separate code path from analytics_for, same bug)."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    series = [
+        {"obs_date": "2024-01-01", "value": 1000.0},
+        {"obs_date": "2024-01-02", "value": 1001.0},
+        {"obs_date": "2024-01-03", "value": 1002.0},
+        {"obs_date": "2024-01-04", "value": 1003.0},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: series)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/forecast/exchange_rate", params={"periods": 3})
+    assert r.status_code == 200
+    dates = [f["obs_date"] for f in r.json()["forecast"]]
+    assert dates == ["2024-01-05", "2024-01-06", "2024-01-07"]
+
+
+def test_get_forecast_endpoint_rejects_policy_decision_frequency(monkeypatch):
+    """Regression for #43: MPR forecasting is meaningless (irregular MPC
+    meeting dates, not a fixed interval) -- the dedicated endpoint should
+    say so with a 422, not return a fabricated forecast."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    series = [
+        {"obs_date": "2024-01-01", "value": 18.75},
+        {"obs_date": "2024-03-01", "value": 22.75},
+        {"obs_date": "2024-05-01", "value": 24.75},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: series)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/forecast/mpr")
+    assert r.status_code == 422
+
+
 def test_analytics_for_trend_direction_is_scale_aware_not_fixed_threshold(monkeypatch):
     """Audit #42: a fixed +/-0.05 absolute-slope threshold called a 60% rise
     over the window "stable" for a small-scale series (slope=0.03 here).
