@@ -73,16 +73,26 @@ class CBNOMOConnector(Connector):
             obs_date = datetime.datetime.strptime(row["auctionDate"], "%B-%d-%Y").date().isoformat()
             acc = by_date.setdefault(obs_date, {
                 "subscription": 0.0, "successful": 0.0, "offered": 0.0,
-                "repaid": 0.0, "net_value": 0.0, "rates": [],
+                "repaid": 0.0, "net_value": 0.0, "rates": [], "weighted_rate_sum": 0.0, "rate_weight": 0.0,
             })
+            row_successful = _num(row.get("totalSuccessful")) or 0.0
             acc["subscription"] += _num(row.get("totalSubscription")) or 0.0
-            acc["successful"] += _num(row.get("totalSuccessful")) or 0.0
+            acc["successful"] += row_successful
             acc["offered"] += _num(row.get("amtOffered")) or 0.0
             acc["repaid"] += _num(row.get("totalAmtRepaid")) or 0.0
             acc["net_value"] += _num(row.get("netValue")) or 0.0
             rate = _num(row.get("rate"))
             if rate:  # excludes both None and 0.0 -- 0 isn't a real OMO rate
                 acc["rates"].append(rate)
+                # Audit #120: a plain mean across that day's tenors treated a
+                # ₦1bn 7-day tenor the same as a ₦500bn 364-day tenor. Weight
+                # each tenor's rate by the amount actually issued at it
+                # (totalSuccessful, not amtOffered -- the rate only applies
+                # to what was actually sold). Falls back to the plain mean
+                # below when every row that day has a blank/zero successful
+                # amount, rather than silently reporting 0.
+                acc["weighted_rate_sum"] += rate * row_successful
+                acc["rate_weight"] += row_successful
 
         for obs_date, acc in by_date.items():
             yield {"indicator_id": "cbn_omo_total_subscription", "obs_date": obs_date, "value": acc["subscription"], "source": "CBN"}
@@ -91,4 +101,5 @@ class CBNOMOConnector(Connector):
             yield {"indicator_id": "cbn_omo_total_repaid", "obs_date": obs_date, "value": acc["repaid"], "source": "CBN"}
             yield {"indicator_id": "cbn_omo_net_value", "obs_date": obs_date, "value": acc["net_value"], "source": "CBN"}
             if acc["rates"]:
-                yield {"indicator_id": "cbn_omo_rate_avg", "obs_date": obs_date, "value": sum(acc["rates"]) / len(acc["rates"]), "source": "CBN"}
+                avg_rate = (acc["weighted_rate_sum"] / acc["rate_weight"]) if acc["rate_weight"] else (sum(acc["rates"]) / len(acc["rates"]))
+                yield {"indicator_id": "cbn_omo_rate_avg", "obs_date": obs_date, "value": avg_rate, "source": "CBN"}

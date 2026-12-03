@@ -91,14 +91,21 @@
     burger.addEventListener('click', function(e) {
       e.stopPropagation();
       mobileMenu.classList.toggle('open');
+      // Audit #68: the menu's own open/closed state had no visual echo on
+      // the burger button itself, which stayed 3 flat lines even while
+      // open -- nothing told the user tapping it again would close
+      // (rather than re-open) the menu. Mirrors the open state onto the
+      // button so CSS can morph it into a close (X) icon.
+      burger.classList.toggle('active', mobileMenu.classList.contains('open'));
     });
     document.addEventListener('click', function(e) {
       if (!e.target.closest('.navbar') && !e.target.closest('#mobile-menu')) {
         mobileMenu.classList.remove('open');
+        burger.classList.remove('active');
       }
     });
     mobileMenu.querySelectorAll('a').forEach(function(link) {
-      link.addEventListener('click', function() { mobileMenu.classList.remove('open'); });
+      link.addEventListener('click', function() { mobileMenu.classList.remove('open'); burger.classList.remove('active'); });
     });
   }
 
@@ -767,6 +774,14 @@ function npeStats(series) {
    UI rather than asserted as a rigorously derived prediction interval. */
 function npeSeasonLen(freq) { return { daily: 7, monthly: 12, quarterly: 4, weekly: 52 }[freq] || 0; }
 
+// Damped-trend factor (audit #95): see the matching PHI constant and
+// comment in forecasting.py -- plain Holt-Winters adds the full fitted
+// trend again at every future step, so a strong recent trend runs away
+// linearly forever. A single fixed value, not grid-searched (same reason
+// as the Python port: the existing alpha/beta/gamma grid search is
+// already a documented CPU cost concern, #8).
+var NPE_HW_PHI = 0.98;
+
 function npeForecast(series, periods, freq) {
   var pts = series.filter(function (d) { return d.value != null && isFinite(d.value); });
   var vals = pts.map(function (d) { return d.value; });
@@ -774,6 +789,7 @@ function npeForecast(series, periods, freq) {
   if (n < 3) return null;
   var m = npeSeasonLen(freq) || 0;
   var useSeason = !!(m && n >= 2 * m);
+  var phi = NPE_HW_PHI;
   function run(a, b, g, mm) {
     var level, trend, season = [];
     if (mm) {
@@ -783,13 +799,13 @@ function npeForecast(series, periods, freq) {
     } else { level = vals[0]; trend = n > 1 ? vals[1] - vals[0] : 0; }
     var err = 0;
     for (var t = 0; t < n; t++) {
-      var s = mm ? season[t % mm] : 0, f = level + trend + s, y = vals[t];
+      var s = mm ? season[t % mm] : 0, f = level + phi * trend + s, y = vals[t];
       err += (y - f) * (y - f);
       if (mm) {
-        var nl = a * (y - s) + (1 - a) * (level + trend);
-        var nt = b * (nl - level) + (1 - b) * trend;
+        var nl = a * (y - s) + (1 - a) * (level + phi * trend);
+        var nt = b * (nl - level) + (1 - b) * phi * trend;
         season[t % mm] = g * (y - nl) + (1 - g) * s; level = nl; trend = nt;
-      } else { var nl2 = a * y + (1 - a) * (level + trend); trend = b * (nl2 - level) + (1 - b) * trend; level = nl2; }
+      } else { var nl2 = a * y + (1 - a) * (level + phi * trend); trend = b * (nl2 - level) + (1 - b) * phi * trend; level = nl2; }
     }
     return { err: err, level: level, trend: trend, season: season, mm: mm };
   }
@@ -806,7 +822,9 @@ function npeForecast(series, periods, freq) {
   var fp = periods || 6;
   for (var h = 1; h <= fp; h++) {
     var s = best.mm ? best.season[(n + h - 1) % best.mm] : 0;
-    var point = best.level + h * best.trend + s, band = z * sd * Math.sqrt(h);
+    // Damped trend: sum of phi^1..phi^h, not a plain h*trend.
+    var trendContribution = best.trend * phi * (1 - Math.pow(phi, h)) / (1 - phi);
+    var point = best.level + trendContribution + s, band = z * sd * Math.sqrt(h);
     out.push({ step: h, value: point, lower: point - band, upper: point + band });
   }
   return {
@@ -1184,7 +1202,12 @@ function attachChartTools(canvasId, opts) {
 var NPE_EVENTS = [
   { date: '2020-04', label: 'COVID-19', color: '#e05252' },
   { date: '2023-01', label: 'Naira redesign', color: '#B39DDB' },
+  { date: '2023-05', label: 'Fuel subsidy removed', color: '#F4A017' },
   { date: '2023-06', label: 'FX reform', color: '#008751' },
+  // Audit #132: a methodology break, not a one-off event -- NBS rebased
+  // the CPI to base year 2024, first released Feb 2025. Figures before
+  // and after this date are not directly comparable (see #15/#16).
+  { date: '2025-02', label: 'CPI rebased (new base year)', color: '#4a9eff' },
   { date: '2025-07', label: 'GDP rebasing (2019 base)', color: '#F5A623' }
 ];
 /* Returns Chart.js annotation objects for every registry event that falls
@@ -1219,7 +1242,7 @@ function attachEventToggle(canvasId) {
   if (!bar || bar.querySelector('.evt-chip')) return;
   var btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'range-chip evt-chip active';
-  btn.textContent = '⚑ Events'; btn.title = 'Toggle event markers (COVID-19, FX reform, Naira redesign)';
+  btn.textContent = '⚑ Events'; btn.title = 'Toggle event markers (COVID-19, Naira redesign, fuel subsidy removal, FX reform, CPI rebasing)';
   btn.addEventListener('click', function () {
     var anns = chart.options.plugins.annotation.annotations || {};
     var on = btn.classList.toggle('active');

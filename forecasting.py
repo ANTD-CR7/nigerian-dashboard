@@ -14,6 +14,19 @@ import math
 
 Z_95 = 1.959963984540054  # two-sided 95% normal quantile
 
+# Damped-trend factor (audit #95): plain Holt-Winters adds the full fitted
+# trend again at every future step, so a strong recent trend runs away
+# linearly forever -- a well-known failure mode (Gardner & McKenzie's
+# damped-trend method is the standard fix). A single fixed, conservative
+# value is used rather than grid-searching it too: the existing
+# alpha/beta/gamma grid search is already a documented CPU cost concern
+# (#8, 729 combinations per call); adding a phi dimension would multiply
+# that further for comparatively little benefit over one reasonable
+# literature default. 0.98 is light damping -- barely visible over the
+# platform's typical 3-6 period forecast horizon, but it stops a longer
+# horizon from extrapolating a trend indefinitely.
+PHI = 0.98
+
 
 def _mean(xs):
     return sum(xs) / len(xs) if xs else 0.0
@@ -33,8 +46,13 @@ def season_length_for(frequency: str) -> int:
 #  Holt-Winters exponential smoothing (additive), with a coarse grid search   #
 #  over the smoothing constants and normal-approximation prediction bands.    #
 # --------------------------------------------------------------------------- #
-def _hw_run(values, alpha, beta, gamma, m):
-    """One additive Holt-Winters pass. Returns (fitted, level, trend, season)."""
+def _hw_run(values, alpha, beta, gamma, m, phi=1.0):
+    """One additive Holt-Winters pass. Returns (fitted, level, trend, season).
+
+    phi is the damped-trend factor (Gardner & McKenzie): phi=1.0 is plain,
+    undamped Holt-Winters (every future period gets the full trend added
+    again, so a strong recent trend runs away linearly forever); phi<1.0
+    shrinks the trend's contribution at each further step (audit #95)."""
     n = len(values)
     if m and n >= 2 * m:
         level = _mean(values[:m])
@@ -50,16 +68,16 @@ def _hw_run(values, alpha, beta, gamma, m):
     fitted = []
     for t in range(n):
         s = season[t % m] if m else 0.0
-        fitted.append(level + trend + s)
+        fitted.append(level + phi * trend + s)
         y = values[t]
         if m:
-            new_level = alpha * (y - s) + (1 - alpha) * (level + trend)
-            new_trend = beta * (new_level - level) + (1 - beta) * trend
+            new_level = alpha * (y - s) + (1 - alpha) * (level + phi * trend)
+            new_trend = beta * (new_level - level) + (1 - beta) * phi * trend
             season[t % m] = gamma * (y - new_level) + (1 - gamma) * s
             level, trend = new_level, new_trend
         else:
-            new_level = alpha * y + (1 - alpha) * (level + trend)
-            trend = beta * (new_level - level) + (1 - beta) * trend
+            new_level = alpha * y + (1 - alpha) * (level + phi * trend)
+            trend = beta * (new_level - level) + (1 - beta) * phi * trend
             level = new_level
     return fitted, level, trend, season, m
 
@@ -88,7 +106,7 @@ def holt_winters(values, m: int, periods: int, ci: float = 0.95):
         for b in grid:
             gammas = grid if use_season else [0.0]
             for g in gammas:
-                fitted, level, trend, season, mm = _hw_run(values, a, b, g, m if use_season else 0)
+                fitted, level, trend, season, mm = _hw_run(values, a, b, g, m if use_season else 0, PHI)
                 err = _sse(values, fitted)
                 if best is None or err < best[0]:
                     best = (err, a, b, g, fitted, level, trend, season, mm)
@@ -102,7 +120,11 @@ def holt_winters(values, m: int, periods: int, ci: float = 0.95):
     forecast = []
     for h in range(1, periods + 1):
         s = season[(n + h - 1) % mm] if mm else 0.0
-        point = level + h * trend + s
+        # Damped trend (audit #95): sum of phi^1..phi^h, not a plain h*trend
+        # -- each further step adds a little less of the trend than the
+        # last, instead of linearly compounding it forever.
+        trend_contribution = trend * PHI * (1 - PHI ** h) / (1 - PHI)
+        point = level + trend_contribution + s
         # bands widen with the square root of the horizon (naive but honest)
         band = z * resid_sd * math.sqrt(h)
         forecast.append({
