@@ -91,14 +91,21 @@
     burger.addEventListener('click', function(e) {
       e.stopPropagation();
       mobileMenu.classList.toggle('open');
+      // Audit #68: the menu's own open/closed state had no visual echo on
+      // the burger button itself, which stayed 3 flat lines even while
+      // open -- nothing told the user tapping it again would close
+      // (rather than re-open) the menu. Mirrors the open state onto the
+      // button so CSS can morph it into a close (X) icon.
+      burger.classList.toggle('active', mobileMenu.classList.contains('open'));
     });
     document.addEventListener('click', function(e) {
       if (!e.target.closest('.navbar') && !e.target.closest('#mobile-menu')) {
         mobileMenu.classList.remove('open');
+        burger.classList.remove('active');
       }
     });
     mobileMenu.querySelectorAll('a').forEach(function(link) {
-      link.addEventListener('click', function() { mobileMenu.classList.remove('open'); });
+      link.addEventListener('click', function() { mobileMenu.classList.remove('open'); burger.classList.remove('active'); });
     });
   }
 
