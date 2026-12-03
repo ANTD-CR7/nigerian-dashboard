@@ -1568,8 +1568,8 @@ def get_leadlag(
 ):
     """Lead/lag cross-correlation between two indicators. A positive best lag
     means x leads y (x's past co-moves with y's present)."""
-    require_indicator(x)
-    require_indicator(y)
+    meta_x = require_indicator(x)
+    meta_y = require_indicator(y)
     xr = {r["obs_date"]: float(r["value"]) for r in fetch(x, start, end)}
     yr = {r["obs_date"]: float(r["value"]) for r in fetch(y, start, end)}
     common = sorted(set(xr) & set(yr))
@@ -1578,10 +1578,40 @@ def get_leadlag(
     xs = [xr[d] for d in common]
     ys = [yr[d] for d in common]
     cc = forecasting.cross_correlation(xs, ys, max_lag)
+    # Audit #47: "lag" was reported as a bare count of shared-date steps,
+    # with no indication of what one step of real time actually is -- the
+    # same "lag=3" means three different things for two daily series, two
+    # monthly series, or a daily/monthly pair. Report the real median gap
+    # between the shared dates so a lag has a concrete, honest time scale,
+    # plus each indicator's own curated frequency so a caller can see when
+    # the two series don't share a native cadence at all.
+    gap_days = sorted(
+        (datetime.strptime(common[i], "%Y-%m-%d").date() - datetime.strptime(common[i - 1], "%Y-%m-%d").date()).days
+        for i in range(1, len(common))
+    )
+    median_gap_days = gap_days[len(gap_days) // 2] if gap_days else None
+    # Also flags the same "levels" risk compare.html already warns about:
+    # cross-correlating raw levels can show a strong "lead" that's really
+    # just two series sharing a long-run trend. Differencing first removes
+    # the trend; a big gap between the two tells you how much of the
+    # headline correlation is trend, not a real lead/lag relationship.
+    dx = [xs[i] - xs[i - 1] for i in range(1, len(xs))]
+    dy = [ys[i] - ys[i - 1] for i in range(1, len(ys))]
+    cc_diff = forecasting.cross_correlation(dx, dy, max_lag) if len(dx) >= 4 else None
     return {
         "x": x, "y": y, "n": len(common),
         "period": f"{common[0]} to {common[-1]}",
+        "x_frequency": meta_x["frequency"], "y_frequency": meta_y["frequency"],
+        "median_gap_days": median_gap_days,
         **cc,
+        "levels_vs_change": {
+            "note": ("The figures above correlate raw levels, which can show a strong apparent "
+                     "lead/lag that's really just both series sharing a long-run trend. "
+                     "best_lag_on_first_difference uses period-over-period change instead, which "
+                     "removes that shared trend -- a large gap between the two best-r values means "
+                     "much of the headline relationship is trend, not a real lead/lag."),
+            "best_lag_on_first_difference": cc_diff["best"] if cc_diff else None,
+        },
         "interpretation": _leadlag_text(x, y, cc),
         "source": "CBN, NBS, World Bank",
         "_links": hypermedia(request, "/api/v1/leadlag", related=["analytics", "coverage"]),

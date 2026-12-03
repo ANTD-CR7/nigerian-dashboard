@@ -2829,6 +2829,30 @@ def test_gdp_sectors_is_marked_deprecated_and_points_to_gdp_real(monkeypatch):
     assert body["_links"]["full_breakdown"]["href"].endswith("/api/v1/gdp-real")
 
 
+def test_leadlag_reports_median_gap_and_frequencies_not_bare_lag_count(monkeypatch):
+    """Regression for #47: "lag" used to be a bare count of shared-date
+    steps with no indication of what one step of real time is. Must now
+    report each indicator's curated frequency and the real median gap
+    between the shared dates."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    dates = ["2024-01-01", "2024-02-01", "2024-03-01", "2024-04-01", "2024-05-01", "2024-06-01"]
+    def fake_fetch(indicator_id, start, end):
+        vals = [1, 2, 3, 4, 5, 6] if indicator_id == "inflation" else [2, 3, 4, 5, 6, 7]
+        return [{"obs_date": d, "value": v} for d, v in zip(dates, vals, strict=False)]
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/leadlag", params={"x": "inflation", "y": "exchange_rate"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["x_frequency"] == main.INDICATORS["inflation"]["frequency"]
+    assert body["y_frequency"] == main.INDICATORS["exchange_rate"]["frequency"]
+    assert body["median_gap_days"] in (29, 30, 31)  # roughly monthly, as fed
+    assert "levels_vs_change" in body
+    assert body["levels_vs_change"]["best_lag_on_first_difference"] is not None
+
+
 def test_coverage_defaults_to_full_history_not_2020(monkeypatch):
     """Regression for #49: a 2020-01-01 start default undercounted
     total_observations against the live database by roughly 3x, since
