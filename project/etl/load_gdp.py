@@ -75,8 +75,9 @@ GDP_GROWTH_DATA = [
 
 # ============================================================
 # STEP 3: World Bank Nominal GDP Data
-# Source: World Bank Open Data (data.worldbank.org)
+# Source: World Bank Open Data API (data.worldbank.org)
 # Indicator: NY.GDP.MKTP.CD (GDP, current US$)
+# https://api.worldbank.org/v2/country/NGA/indicator/NY.GDP.MKTP.CD?format=json
 # Values in USD Billions (original values divided by 1,000,000,000)
 # Date: January 1st of each year (annual data)
 # ============================================================
@@ -85,11 +86,25 @@ GDP_USD_DATA = [
     # source_label is "World Bank"; this script's short "WB" is the one
     # inconsistent copy, confirmed live (5 rows with source='WB' alongside
     # everything else using "World Bank").
-    {"obs_date": "2020-01-01", "value": 432.29, "source": "World Bank"},
-    {"obs_date": "2021-01-01", "value": 440.78, "source": "World Bank"},
-    {"obs_date": "2022-01-01", "value": 477.39, "source": "World Bank"},
-    {"obs_date": "2023-01-01", "value": 362.81, "source": "World Bank"},
-    {"obs_date": "2024-01-01", "value": 390.00, "source": "World Bank"},
+    #
+    # Values corrected (audit #18): the figures below were off by
+    # 25-45% against the World Bank's own API, fetched directly
+    # 2026-12-03 (its "lastupdated" field reads 2026-11-11). Nigeria's
+    # nominal GDP in USD is unusually sensitive to WB's periodic
+    # exchange-rate/national-accounts revisions, especially across the
+    # 2023-2024 FX unification -- these are WB's current, authoritative
+    # figures for the same years, not a different concept.
+    #   WB NY.GDP.MKTP.CD (fetched 2026-12-03, API lastupdated 2026-11-11):
+    #     2020: 598.5868178173920   (was 432.29)
+    #     2021: 609.1477169653480   (was 440.78)
+    #     2022: 646.9502575754550   (was 477.39)
+    #     2023: 487.3878018778030   (was 362.81)
+    #     2024: 252.2618801402710   (was 390.00)
+    {"obs_date": "2020-01-01", "value": 598.59, "source": "World Bank"},
+    {"obs_date": "2021-01-01", "value": 609.15, "source": "World Bank"},
+    {"obs_date": "2022-01-01", "value": 646.95, "source": "World Bank"},
+    {"obs_date": "2023-01-01", "value": 487.39, "source": "World Bank"},
+    {"obs_date": "2024-01-01", "value": 252.26, "source": "World Bank"},
 ]
 
 
