@@ -2309,6 +2309,42 @@ def test_reconcile_endpoint_returns_divergence(monkeypatch):
     assert body["observations"][0]["spread"]["max_minus_min"] == pytest.approx(5.0)
 
 
+def test_reconcile_warns_on_frequency_mismatch(monkeypatch):
+    """Regression for #126: gdp_growth (NBS, quarterly) and imf_gdp_growth
+    (IMF, annual) share obs_date by coincidence of date convention (both
+    can land on YYYY-01-01) without describing the same real-world period
+    -- a quarter's growth isn't the same thing as a full year's."""
+    indicator_rows = [
+        {"id": "gdp_growth", "name": "GDP Growth Rate", "source": "NBS", "concept": "gdp_growth_rate"},
+        {"id": "imf_gdp_growth", "name": "GDP Growth, Annual (IMF)", "source": "IMF", "concept": "gdp_growth_rate"},
+    ]
+    series = {
+        "gdp_growth": [{"obs_date": "2022-01-01", "value": 3.11}],
+        "imf_gdp_growth": [{"obs_date": "2022-01-01", "value": 4.30}],
+    }
+    client = _client_for_reconcile(monkeypatch, indicator_rows, series)
+    r = client.get("/api/v1/reconcile/gdp_growth_rate")
+    assert r.status_code == 200
+    body = r.json()
+    assert "frequency_mismatch_warning" in body
+    assert "quarterly" in body["frequency_mismatch_warning"]
+    assert "annual" in body["frequency_mismatch_warning"]
+
+
+def test_reconcile_no_warning_when_frequencies_match(monkeypatch):
+    indicator_rows = [
+        {"id": "a", "name": "A", "source": "X", "concept": "same_freq"},
+        {"id": "b", "name": "B", "source": "Y", "concept": "same_freq"},
+    ]
+    series = {
+        "a": [{"obs_date": "2020-01-01", "value": 10.0}],
+        "b": [{"obs_date": "2020-01-01", "value": 11.0}],
+    }
+    client = _client_for_reconcile(monkeypatch, indicator_rows, series)
+    r = client.get("/api/v1/reconcile/same_freq")
+    assert "frequency_mismatch_warning" not in r.json()
+
+
 def test_reconcile_index_groups_concepts(monkeypatch):
     indicator_rows = [
         {"id": "a", "name": "A", "source": "X", "concept": "c1"},
@@ -2814,6 +2850,46 @@ def test_world_bank_connector_end_year_defaults_to_today_not_2026(monkeypatch):
     list(WorldBankConnector().fetch())
     assert seen_urls
     assert all(":2031" in u for u in seen_urls)
+
+
+def test_gdp_sectors_is_marked_deprecated_and_points_to_gdp_real(monkeypatch):
+    """Regression for #127: /api/v1/gdp-sectors only serves 7 of 57 real
+    GDP-by-sector series with no indication a full replacement exists."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: [])
+    client = TestClient(main.app)
+    r = client.get("/api/v1/gdp-sectors")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["deprecated"] is True
+    assert "/api/v1/gdp-real" in body["deprecation_note"]
+    assert body["_links"]["full_breakdown"]["href"].endswith("/api/v1/gdp-real")
+
+
+def test_leadlag_reports_median_gap_and_frequencies_not_bare_lag_count(monkeypatch):
+    """Regression for #47: "lag" used to be a bare count of shared-date
+    steps with no indication of what one step of real time is. Must now
+    report each indicator's curated frequency and the real median gap
+    between the shared dates."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    dates = ["2024-01-01", "2024-02-01", "2024-03-01", "2024-04-01", "2024-05-01", "2024-06-01"]
+    def fake_fetch(indicator_id, start, end):
+        vals = [1, 2, 3, 4, 5, 6] if indicator_id == "inflation" else [2, 3, 4, 5, 6, 7]
+        return [{"obs_date": d, "value": v} for d, v in zip(dates, vals, strict=False)]
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/leadlag", params={"x": "inflation", "y": "exchange_rate"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["x_frequency"] == main.INDICATORS["inflation"]["frequency"]
+    assert body["y_frequency"] == main.INDICATORS["exchange_rate"]["frequency"]
+    assert body["median_gap_days"] in (29, 30, 31)  # roughly monthly, as fed
+    assert "levels_vs_change" in body
+    assert body["levels_vs_change"]["best_lag_on_first_difference"] is not None
 
 
 def test_coverage_defaults_to_full_history_not_2020(monkeypatch):

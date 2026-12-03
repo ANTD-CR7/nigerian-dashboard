@@ -1195,7 +1195,12 @@ function attachChartTools(canvasId, opts) {
 var NPE_EVENTS = [
   { date: '2020-04', label: 'COVID-19', color: '#e05252' },
   { date: '2023-01', label: 'Naira redesign', color: '#B39DDB' },
-  { date: '2023-06', label: 'FX reform', color: '#008751' }
+  { date: '2023-05', label: 'Fuel subsidy removed', color: '#F4A017' },
+  { date: '2023-06', label: 'FX reform', color: '#008751' },
+  // Audit #132: a methodology break, not a one-off event -- NBS rebased
+  // the CPI to base year 2024, first released Feb 2025. Figures before
+  // and after this date are not directly comparable (see #15/#16).
+  { date: '2025-02', label: 'CPI rebased (new base year)', color: '#4a9eff' }
 ];
 /* Returns Chart.js annotation objects for every registry event that falls
    inside the plotted dates (ISO strings, ascending). */
@@ -1229,7 +1234,7 @@ function attachEventToggle(canvasId) {
   if (!bar || bar.querySelector('.evt-chip')) return;
   var btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'range-chip evt-chip active';
-  btn.textContent = '⚑ Events'; btn.title = 'Toggle event markers (COVID-19, FX reform, Naira redesign)';
+  btn.textContent = '⚑ Events'; btn.title = 'Toggle event markers (COVID-19, Naira redesign, fuel subsidy removal, FX reform, CPI rebasing)';
   btn.addEventListener('click', function () {
     var anns = chart.options.plugins.annotation.annotations || {};
     var on = btn.classList.toggle('active');

@@ -881,6 +881,8 @@ def require_concept(concept: str):
     describing the same real-world concept via indicators.concept. Manually
     curated, never inferred -- ambiguity tolerance here is zero."""
     rows = supabase.table("indicators").select("id,name,source").eq("concept", concept).execute().data
+    for row in rows:
+        row["frequency"] = INDICATORS.get(row["id"], {}).get("frequency")
     if not rows:
         known_rows = supabase.table("indicators").select("concept").execute().data
         known = sorted({r["concept"] for r in known_rows if r["concept"]})
@@ -1369,9 +1371,17 @@ def get_multicurrency(request: Request, currency: str | None = Query(default=Non
 
 @app.get("/api/v1/gdp-sectors")
 def get_gdp_sectors(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
+    """Audit #127: this only ever served 7 of what's now 57 real-GDP-by-
+    sector series (/api/v1/gdp-real has the full, current breakdown this
+    was one-time-seeded from). Kept for existing callers rather than
+    removed -- a public, documented API endpoint disappearing is its own
+    kind of breaking change -- but now says so in its own response
+    instead of silently staying the only thing a new caller ever finds."""
     sectors = ["gdp_agriculture", "gdp_industry", "gdp_services", "gdp_manufacturing", "gdp_telecommunicationsAndInformationServices", "gdp_construction", "gdp_trade"]
     return {"data": {s: fetch(s, start, end) for s in sectors}, "unit": "Naira Billions, constant prices", "source": "NBS GDP Report",
-            "_links": hypermedia(request, "/api/v1/gdp-sectors", related=["gdp", "coverage"])}
+            "deprecated": True,
+            "deprecation_note": "Only 7 of 57 real-GDP-by-sector series. Use /api/v1/gdp-real for the full, current breakdown.",
+            "_links": hypermedia(request, "/api/v1/gdp-sectors", related=["gdp", "coverage"], extra={"full_breakdown": "/api/v1/gdp-real"})}
 
 
 @app.get("/api/v1/gdp-current-prices")
@@ -1558,8 +1568,8 @@ def get_leadlag(
 ):
     """Lead/lag cross-correlation between two indicators. A positive best lag
     means x leads y (x's past co-moves with y's present)."""
-    require_indicator(x)
-    require_indicator(y)
+    meta_x = require_indicator(x)
+    meta_y = require_indicator(y)
     xr = {r["obs_date"]: float(r["value"]) for r in fetch(x, start, end)}
     yr = {r["obs_date"]: float(r["value"]) for r in fetch(y, start, end)}
     common = sorted(set(xr) & set(yr))
@@ -1568,10 +1578,40 @@ def get_leadlag(
     xs = [xr[d] for d in common]
     ys = [yr[d] for d in common]
     cc = forecasting.cross_correlation(xs, ys, max_lag)
+    # Audit #47: "lag" was reported as a bare count of shared-date steps,
+    # with no indication of what one step of real time actually is -- the
+    # same "lag=3" means three different things for two daily series, two
+    # monthly series, or a daily/monthly pair. Report the real median gap
+    # between the shared dates so a lag has a concrete, honest time scale,
+    # plus each indicator's own curated frequency so a caller can see when
+    # the two series don't share a native cadence at all.
+    gap_days = sorted(
+        (datetime.strptime(common[i], "%Y-%m-%d").date() - datetime.strptime(common[i - 1], "%Y-%m-%d").date()).days
+        for i in range(1, len(common))
+    )
+    median_gap_days = gap_days[len(gap_days) // 2] if gap_days else None
+    # Also flags the same "levels" risk compare.html already warns about:
+    # cross-correlating raw levels can show a strong "lead" that's really
+    # just two series sharing a long-run trend. Differencing first removes
+    # the trend; a big gap between the two tells you how much of the
+    # headline correlation is trend, not a real lead/lag relationship.
+    dx = [xs[i] - xs[i - 1] for i in range(1, len(xs))]
+    dy = [ys[i] - ys[i - 1] for i in range(1, len(ys))]
+    cc_diff = forecasting.cross_correlation(dx, dy, max_lag) if len(dx) >= 4 else None
     return {
         "x": x, "y": y, "n": len(common),
         "period": f"{common[0]} to {common[-1]}",
+        "x_frequency": meta_x["frequency"], "y_frequency": meta_y["frequency"],
+        "median_gap_days": median_gap_days,
         **cc,
+        "levels_vs_change": {
+            "note": ("The figures above correlate raw levels, which can show a strong apparent "
+                     "lead/lag that's really just both series sharing a long-run trend. "
+                     "best_lag_on_first_difference uses period-over-period change instead, which "
+                     "removes that shared trend -- a large gap between the two best-r values means "
+                     "much of the headline relationship is trend, not a real lead/lag."),
+            "best_lag_on_first_difference": cc_diff["best"] if cc_diff else None,
+        },
         "interpretation": _leadlag_text(x, y, cc),
         "source": "CBN, NBS, World Bank",
         "_links": hypermedia(request, "/api/v1/leadlag", related=["analytics", "coverage"]),
@@ -1609,7 +1649,8 @@ def reconcile(request: Request, concept: str):
     is their disagreement at every date both published a value -- never a
     winner, never an average."""
     members, rows = reconcile_concept(concept)
-    return {
+    frequencies = sorted({m["frequency"] for m in members if m["frequency"]})
+    response = {
         "concept": concept,
         "indicators": members,
         "n": len(rows),
@@ -1618,6 +1659,23 @@ def reconcile(request: Request, concept: str):
         "source": ", ".join(sorted({m["source"] for m in members})),
         "_links": hypermedia(request, f"/api/v1/reconcile/{concept}", related=["reconcile_index"]),
     }
+    # Audit #126: members can share an obs_date by coincidence of date
+    # convention (e.g. a quarterly NBS figure stored at YYYY-01-01 lands
+    # on the same date as an annual World Bank/IMF figure) without
+    # describing the same real-world period at all -- confirmed live for
+    # gdp_growth_rate (NBS quarterly vs IMF/World Bank annual) and
+    # inflation_rate (NBS monthly vs IMF/World Bank annual). A caller
+    # comparing "disagreement" here without knowing this would be
+    # comparing a quarter's growth to a full year's. Flag it rather than
+    # let it look like a same-period discrepancy.
+    if len(frequencies) > 1:
+        response["frequency_mismatch_warning"] = (
+            f"These indicators do not all report at the same frequency ({', '.join(frequencies)}). "
+            "A shared obs_date does not mean they describe the same real-world period -- e.g. a "
+            "quarterly figure stored on a year's first day can land on the same date as an annual "
+            "figure for that year. Compare with care."
+        )
+    return response
 
 
 class AskRequest(BaseModel):
