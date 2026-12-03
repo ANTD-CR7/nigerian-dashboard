@@ -627,6 +627,16 @@ function npeApplyPlatformStats() {
   }).catch(function () { /* leave static fallback text in place on failure */ });
 }
 
+// Audit #37: "2020-2026" range labels were spelled out as static text
+// across a dozen pages -- correct today, but a time bomb that goes stale
+// every Jan 1st with no code change to blame. Pages now wrap just the
+// trailing year in <span class="npe-end-year">2026</span>; this fills it
+// in from the real clock so the label never needs touching again.
+function npeApplyEndYear() {
+  var year = String(new Date().getFullYear());
+  document.querySelectorAll('.npe-end-year').forEach(function (el) { el.textContent = year; });
+}
+
 function npeCategory(id) {
   if (id === 'gdp_growth' || id === 'gdp_usd' || id === 'gdp_gdPatCurrentMarketPrices' || id === 'gdp_netTaxesOnProducts') return 'Economy — GDP & Output';
   if (/^gdp_/.test(id)) return 'GDP by Sector';
@@ -1383,4 +1393,6 @@ function attachEventToggle(canvasId) {
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+
+  npeApplyEndYear();
 })();
