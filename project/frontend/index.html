@@ -191,7 +191,7 @@
       </div>
       <div class="stats-strip-item">
         <div class="strip-label">Indicators</div>
-        <div class="strip-value" id="coverage-indicators">—</div>
+        <div class="strip-value"><span data-npe-stat="indicatorCount">—</span></div>
       </div>
       <div class="stats-strip-item">
         <div class="strip-label">Sources</div>
@@ -199,7 +199,7 @@
       </div>
       <div class="stats-strip-item">
         <div class="strip-label">Coverage Window</div>
-        <div class="strip-value" id="coverage-window">—</div>
+        <div class="strip-value">1960 – <span data-npe-stat="latestYear">—</span></div>
       </div>
     </div>
   </div>
@@ -842,11 +842,18 @@ async function loadCoverage() {
   } catch (err) {
     document.getElementById('coverage-total').textContent = '—';
   }
-  // coverage-indicators/sources/window: static summary figures, not yet
-  // computed live (audit #58 -- a separate, larger task than this NaN fix).
-  document.getElementById('coverage-indicators').textContent = '122';
-  document.getElementById('coverage-sources').textContent = 'CBN, NBS, WB';
-  document.getElementById('coverage-window').textContent = '1960 – Apr 2026';
+  // Audit #58/#128: "122 indicators" and the coverage window used to be
+  // hardcoded and drifted stale as the live dataset grew; "CBN, NBS, WB"
+  // also silently dropped DMO/FMDQ/IMF entirely once those connectors
+  // went live, and used the "WB" abbreviation flagged separately as
+  // inconsistent (#24). Indicators/window now come from the shared
+  // npeApplyPlatformStats() live-stat mechanism (see shared.js) via
+  // data-npe-stat attributes in the HTML above. Sources isn't backed by
+  // a single cheap live query (would need a distinct-source lookup), so
+  // it stays a maintained list -- kept in sync with the live DB's
+  // distinct observations.source values, confirmed 2026-12-03: CBN,
+  // DMO, FMDQ, IMF, NBS, World Bank.
+  document.getElementById('coverage-sources').textContent = 'CBN, NBS, World Bank, DMO, FMDQ, IMF';
 }
 
 document.getElementById('refresh-analytics').addEventListener('click', loadAnalytics);
