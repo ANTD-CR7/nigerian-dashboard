@@ -748,6 +748,48 @@ async function loadData(start = '2020-01-01', end = npeTodayISO()) {
     if (typeof attachEndLabels === 'function') attachEndLabels(canvasId, fmtFn);
     return chart;
   }
+  // Audit #87: this subtitle used to hardcode "r = 0.96" / "0.70" --
+  // numbers that drifted out of date as new inflation/exchange_rate data
+  // came in, and disagreed with the Pearson r computed elsewhere on the
+  // site (#46/#87's root complaint: one statistic, published under three
+  // different values). Computed live from the same inf/fx arrays this
+  // section already fetched, using the same "average exchange_rate into
+  // one value per month first" fix as /api/v1/analytics (#46) so this
+  // number is calculated the same way everywhere.
+  (function () {
+    var fxByMonth = {};
+    fx.forEach(function (d) {
+      var mo = d.obs_date.slice(0, 7);
+      (fxByMonth[mo] = fxByMonth[mo] || []).push(d.value);
+    });
+    var fxMonthly = {};
+    Object.keys(fxByMonth).forEach(function (mo) {
+      var vals = fxByMonth[mo];
+      fxMonthly[mo] = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+    });
+    function monthlyR(minMonth, maxMonth) {
+      var xs = [], ys = [];
+      inf.forEach(function (d) {
+        var mo = d.obs_date.slice(0, 7);
+        if (mo in fxMonthly && mo >= minMonth && (!maxMonth || mo <= maxMonth)) {
+          xs.push(d.value); ys.push(fxMonthly[mo]);
+        }
+      });
+      return xs.length > 1 ? npePearsonArr(xs, ys) : null;
+    }
+    var rFull = monthlyR('2020-01', null);
+    var rReform = monthlyR('2023-06', '2024-12');
+    if (rFull != null && rReform != null) {
+      // Same strength thresholds already used by main.py's /api/v1/analytics
+      // and compare.html (|r|>0.8 strong, >0.5 moderate, else weak).
+      var absFull = Math.abs(rFull);
+      var fullStrength = absFull > 0.8 ? 'strong' : absFull > 0.5 ? 'moderate' : 'weak';
+      document.querySelector('.pearson-subtitle').innerHTML =
+        'After the June 2023 FX reform, the Naira and consumer prices climbed almost in lockstep — a Pearson correlation of <strong>r = ' +
+        rReform.toFixed(2) + '</strong> across 2023–2024 (a ' + fullStrength + ' ' +
+        rFull.toFixed(2) + ' over the full 2020–2026 period).';
+    }
+  })();
   window.chartInfPanel = panelChart('chart-infpanel', 'loading-infp', inf, '#F4A017', 'rgba(244,160,23,0.12)', v => v.toFixed(1) + '%', '%');
   window.chartFxPanel  = panelChart('chart-fxpanel',  'loading-fxp',  fx,  '#4a9eff', 'rgba(74,158,255,0.12)', v => '₦' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }), 'NGN');
   if (typeof attachAnalystStats === 'function') {
