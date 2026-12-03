@@ -169,7 +169,7 @@
       const sec=document.createElement('div');
       sec.className='chart-card reveal visible brief-sec';
       sec.innerHTML='<div class="chart-card-title">'+(k+1)+'. '+esc(meta.name)+'</div>'+
-        '<div class="chart-wrap-sm" style="height:210px"><canvas id="bf-ch-'+k+'"></canvas></div>'+
+        '<div class="chart-wrap-sm" style="height:210px"><canvas id="bf-ch-'+k+'" aria-label="Chart for '+esc(meta.name)+'" role="img"></canvas></div>'+
         '<div class="profile-stats" id="bf-st-'+k+'" style="margin-top:14px;"></div>'+
         '<div class="brief-events" id="bf-ev-'+k+'"></div>'+
         '<div class="brief-cite" id="bf-ci-'+k+'"></div>';
