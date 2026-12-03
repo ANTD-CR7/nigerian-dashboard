@@ -12,8 +12,8 @@ pythonpath = ["."]
 line-length = 110
 target-version = "py310"
 # docs/ holds one-off thesis/defence-report build scripts (slides, docx
-# conversion), not the deployed product -- same rationale as offline_backup.
-extend-exclude = ["offline_backup", "project/frontend", "sdk", "docs"]
+# conversion), not the deployed product.
+extend-exclude = ["project/frontend", "sdk", "docs"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
