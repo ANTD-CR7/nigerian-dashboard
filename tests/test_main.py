@@ -190,7 +190,11 @@ def test_analytics_for_computes_rising_trend_and_forecast(monkeypatch):
     result = main.analytics_for("inflation", "2024-01-01", "2024-03-31", periods=2)
     assert result["data_points"] == 3
     assert result["trend"]["direction"] == "rising"
-    assert result["trend"]["slope_per_period"] == pytest.approx(2.0)
+    # Audit #96: slope is now regressed on real elapsed days (then
+    # converted back via the series' own median gap), not row index, so
+    # some real-world deviation from a perfectly even 2.0 is expected
+    # here (Jan->Feb is 31 days, Feb->Mar 2024 is 29).
+    assert result["trend"]["slope_per_period"] == pytest.approx(2.0, abs=0.1)
     assert len(result["forecast"]) == 2
     # Holt-Winters (short series -> Holt's linear) tracks the upward trend and
     # now carries a 95% prediction interval around each point.
@@ -212,8 +216,28 @@ def test_analytics_for_trend_direction_is_scale_aware_not_fixed_threshold(monkey
     monkeypatch.setattr(main, "fetch", lambda *args, **kwargs: series)
     monkeypatch.setattr(main, "fetch_as_of", lambda *args, **kwargs: series)
     result = main.analytics_for("inflation", "2024-01-01", "2024-03-31", periods=1)
-    assert result["trend"]["slope_per_period"] == pytest.approx(0.03)
+    assert result["trend"]["slope_per_period"] == pytest.approx(0.03, abs=0.002)
     assert result["trend"]["direction"] == "rising"
+
+
+def test_analytics_for_trend_slope_uses_real_elapsed_time_not_row_index(monkeypatch):
+    """Audit #96: regressing on row index (0, 1, 2) instead of each
+    observation's real date assumes even spacing. Here the first gap is
+    1 day and the second is 100 days, but the value rises by 1 unit
+    either way -- row-index regression would fit a flat line of slope 1
+    "per index step" and mislabel the long second gap the same as the
+    short first one. Regressed on real elapsed time and converted back
+    via the series' own median gap (100 days here), the correct
+    per-period slope is ~1.5, not 1.0."""
+    series = [
+        {"obs_date": "2024-01-01", "value": 10.0},
+        {"obs_date": "2024-01-02", "value": 11.0},
+        {"obs_date": "2024-04-12", "value": 12.0},  # 101 days after day 0
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *args, **kwargs: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *args, **kwargs: series)
+    result = main.analytics_for("inflation", "2024-01-01", "2024-04-30", periods=1)
+    assert result["trend"]["slope_per_period"] == pytest.approx(1.5, abs=0.01)
 
 
 def test_analytics_for_year_over_year_change(monkeypatch):

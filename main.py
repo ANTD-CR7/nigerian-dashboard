@@ -1058,12 +1058,27 @@ def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
     n = len(values)
     slope = 0.0
     if n > 1:
-        xs = list(range(n))
+        # Audit #96: regressing on the row index (0, 1, 2, ...) silently
+        # assumes every observation is evenly spaced. It isn't -- daily
+        # series skip weekends/holidays, collectors backfill gaps, and
+        # some series change cadence mid-history (#20) -- so the fitted
+        # slope used to be systematically wrong (and "slope_per_period"
+        # meant a different amount of real time depending on where in the
+        # series a gap fell). Regress on each observation's real elapsed
+        # time instead, then convert back to "per period" using this
+        # series' own median gap (the same measure #47's /leadlag already
+        # reports), so the unit stays what the API promises.
+        obs_dates = [datetime.strptime(p["obs_date"], "%Y-%m-%d").date() for p in points]
+        first_date = obs_dates[0]
+        xs = [(d - first_date).days for d in obs_dates]
         mean_x = sum(xs) / n
         mean_y = sum(values) / n
         numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, values, strict=False))
         denominator = sum((x - mean_x) ** 2 for x in xs)
-        slope = numerator / denominator if denominator else 0.0
+        slope_per_day = numerator / denominator if denominator else 0.0
+        gaps = sorted(b - a for a, b in zip(xs, xs[1:], strict=False) if b > a)
+        median_gap_days = gaps[len(gaps) // 2] if gaps else 1
+        slope = slope_per_day * median_gap_days
 
     # Holt-Winters (additive) forecast with prediction intervals, replacing the
     # old straight-line projection. Seasonal period is inferred from frequency;
