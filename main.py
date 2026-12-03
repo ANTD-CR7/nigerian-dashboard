@@ -1351,6 +1351,11 @@ def get_currency_circulation(request: Request, start: str | None = Query(default
 
 @app.get("/api/v1/nfem")
 def get_nfem(request: Request, start: str | None = Query(default="2024-12-01"), end: str | None = Query(default=None)):
+    # Audit #22: deals_count is 0 on a majority of days (confirmed live
+    # against CBN's own GetAllNFEM_Rates API, e.g. 2026-12-03 reports
+    # noOfDeals=0 alongside a nonzero noOfDeals_InterBank and a
+    # nfeM_Total_Turnover of 0.0000) -- a genuine NFEM-segment-specific
+    # zero-deals/zero-turnover day CBN itself publishes, not a parser bug.
     fields = {
         "closing": "nfem_closing", "highest": "nfem_highest", "lowest": "nfem_lowest",
         "weighted_avg": "nfem_weighted_avg", "simple_avg": "nfem_simple_avg",
