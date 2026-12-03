@@ -39,9 +39,17 @@ def normalize(rows) -> list[dict]:
     YYYY-MM-DD, value must be a finite number, and (indicator_id, obs_date)
     must be unique - the last write wins, matching the DB's uniqueness rule.
     Rows that fail validation are dropped and counted, never silently kept.
+
+    Audit #121: a (indicator_id, obs_date) pair appearing twice with two
+    *different* values (seen in CBN exchange-rate data, 80 such pairs) used
+    to vanish into this same last-write-wins overwrite with no record it
+    happened -- indistinguishable from a harmless exact-duplicate re-fetch.
+    Count it separately as `conflicts` so the caller can surface it, same
+    as `dropped` already is.
     """
     seen: dict = {}
     dropped = 0
+    conflicts = 0
     for row in rows:
         iid = str(row.get("indicator_id", "")).strip()
         date = str(row.get("obs_date", "")).strip()
@@ -54,11 +62,16 @@ def normalize(rows) -> list[dict]:
         if not iid or not _valid_date(date) or not finite:
             dropped += 1
             continue
-        seen[(iid, date)] = {
+        key = (iid, date)
+        rounded = round(value, 6)
+        existing = seen.get(key)
+        if existing is not None and existing["value"] != rounded:
+            conflicts += 1
+        seen[key] = {
             "indicator_id": iid,
             "obs_date": date,
-            "value": round(value, 6),
+            "value": rounded,
             "source": str(row.get("source", "")).strip() or "Unknown",
         }
     clean = sorted(seen.values(), key=lambda r: (r["indicator_id"], r["obs_date"]))
-    return clean, dropped
+    return clean, dropped, conflicts

@@ -21,9 +21,10 @@
 # The numeric fields themselves are clean -- verified zero unparseable
 # values across all 62,735 rows -- so the try/except here is defensive,
 # not working around a known pattern. 80 rows share an exact (currency,
-# date) key with a conflicting value; normalize()'s existing last-write-
-# wins dedup on (indicator_id, obs_date) handles this the same way it
-# handles every other connector's duplicate rows.
+# date) key with a conflicting value; normalize()'s last-write-wins dedup
+# on (indicator_id, obs_date) resolves this the same way it resolves every
+# other connector's duplicate rows, and (audit #121) now counts and logs
+# each such conflict instead of letting it disappear silently.
 
 from __future__ import annotations
 
