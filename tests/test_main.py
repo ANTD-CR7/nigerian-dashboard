@@ -2863,6 +2863,34 @@ def test_api_v1_analytics_interpretation_matches_actual_sign_and_strength(monkey
     assert "positive" not in body["interpretation"]
 
 
+def test_api_v1_analytics_averages_daily_fx_into_months_not_exact_date_match(monkeypatch):
+    """Regression for #46: inflation is one value per month; exchange_rate
+    is daily. The old code intersected exact date strings, so a month
+    only counted at all if exchange_rate happened to have an observation
+    on the 1st, and even then compared inflation's whole-month figure
+    against that single arbitrary day's rate. Here January has no
+    exchange_rate row on the 1st at all (so the old exact-match code
+    would have dropped the whole month) and the daily rates vary widely
+    within each month, so a correct fix must average them per month."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    def fake_fetch(indicator_id, start, end):
+        if indicator_id == "inflation":
+            return [{"obs_date": "2020-01-01", "value": 10.0}, {"obs_date": "2020-02-01", "value": 20.0}]
+        return [  # no 2020-01-01 row at all; daily rates vary within each month
+            {"obs_date": "2020-01-03", "value": 100.0}, {"obs_date": "2020-01-10", "value": 200.0},
+            {"obs_date": "2020-02-01", "value": 300.0}, {"obs_date": "2020-02-15", "value": 500.0},
+        ]
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/analytics")
+    body = r.json()
+    assert body["pearson_correlation"]["n"] == 2  # both months present despite no Jan-1 fx row
+    assert body["exchange_rate_peak"]["value"] == pytest.approx(400.0)  # mean(300, 500), not a single day
+    assert "month" in body["exchange_rate_peak"]
+
+
 def test_world_bank_connector_end_year_defaults_to_today_not_2026(monkeypatch):
     """Regression for #91: runner.py calls fetch() with no arguments, so a
     hardcoded end_year=2026 default would silently stop collecting any new
