@@ -163,6 +163,12 @@ button { font-family: var(--font-body); cursor: pointer; border: none; backgroun
   display: block; width: 22px; height: 2px;
   background: var(--white); border-radius: 2px; transition: all 0.3s;
 }
+/* Audit #68: the button stayed 3 flat lines even while the menu was open,
+   with no indication tapping it again closes rather than re-opens the
+   menu. Morphs into an X when .active (toggled in shared.js). */
+.nav-burger.active span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.nav-burger.active span:nth-child(2) { opacity: 0; }
+.nav-burger.active span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
 /* Mobile menu */
 .mobile-menu {
   display: none; position: fixed;
@@ -171,7 +177,10 @@ button { font-family: var(--font-body); cursor: pointer; border: none; backgroun
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid rgba(0,135,81,0.15);
-  padding: 16px; z-index: 490;
+  padding: 16px; z-index: 950;
+  /* Audit #68: was 490 -- lower than .back-to-top's 900, so the floating
+     back-to-top button rendered on top of (and stayed clickable over) an
+     open mobile menu instead of being covered by it. */
   max-height: calc(100vh - 64px); overflow-y: auto;
 }
 .mobile-menu.open { display: block; }
