@@ -767,6 +767,14 @@ function npeStats(series) {
    UI rather than asserted as a rigorously derived prediction interval. */
 function npeSeasonLen(freq) { return { daily: 7, monthly: 12, quarterly: 4, weekly: 52 }[freq] || 0; }
 
+// Damped-trend factor (audit #95): see the matching PHI constant and
+// comment in forecasting.py -- plain Holt-Winters adds the full fitted
+// trend again at every future step, so a strong recent trend runs away
+// linearly forever. A single fixed value, not grid-searched (same reason
+// as the Python port: the existing alpha/beta/gamma grid search is
+// already a documented CPU cost concern, #8).
+var NPE_HW_PHI = 0.98;
+
 function npeForecast(series, periods, freq) {
   var pts = series.filter(function (d) { return d.value != null && isFinite(d.value); });
   var vals = pts.map(function (d) { return d.value; });
@@ -774,6 +782,7 @@ function npeForecast(series, periods, freq) {
   if (n < 3) return null;
   var m = npeSeasonLen(freq) || 0;
   var useSeason = !!(m && n >= 2 * m);
+  var phi = NPE_HW_PHI;
   function run(a, b, g, mm) {
     var level, trend, season = [];
     if (mm) {
@@ -783,13 +792,13 @@ function npeForecast(series, periods, freq) {
     } else { level = vals[0]; trend = n > 1 ? vals[1] - vals[0] : 0; }
     var err = 0;
     for (var t = 0; t < n; t++) {
-      var s = mm ? season[t % mm] : 0, f = level + trend + s, y = vals[t];
+      var s = mm ? season[t % mm] : 0, f = level + phi * trend + s, y = vals[t];
       err += (y - f) * (y - f);
       if (mm) {
-        var nl = a * (y - s) + (1 - a) * (level + trend);
-        var nt = b * (nl - level) + (1 - b) * trend;
+        var nl = a * (y - s) + (1 - a) * (level + phi * trend);
+        var nt = b * (nl - level) + (1 - b) * phi * trend;
         season[t % mm] = g * (y - nl) + (1 - g) * s; level = nl; trend = nt;
-      } else { var nl2 = a * y + (1 - a) * (level + trend); trend = b * (nl2 - level) + (1 - b) * trend; level = nl2; }
+      } else { var nl2 = a * y + (1 - a) * (level + phi * trend); trend = b * (nl2 - level) + (1 - b) * phi * trend; level = nl2; }
     }
     return { err: err, level: level, trend: trend, season: season, mm: mm };
   }
@@ -806,7 +815,9 @@ function npeForecast(series, periods, freq) {
   var fp = periods || 6;
   for (var h = 1; h <= fp; h++) {
     var s = best.mm ? best.season[(n + h - 1) % best.mm] : 0;
-    var point = best.level + h * best.trend + s, band = z * sd * Math.sqrt(h);
+    // Damped trend: sum of phi^1..phi^h, not a plain h*trend.
+    var trendContribution = best.trend * phi * (1 - Math.pow(phi, h)) / (1 - phi);
+    var point = best.level + trendContribution + s, band = z * sd * Math.sqrt(h);
     out.push({ step: h, value: point, lower: point - band, upper: point + band });
   }
   return {

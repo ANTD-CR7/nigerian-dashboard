@@ -324,6 +324,21 @@ def test_holt_winters_short_series_falls_back_to_linear():
     assert hw["seasonal"] is False
 
 
+def test_holt_winters_forecast_is_damped_not_linear(monkeypatch):
+    """Regression for #95: a plain (undamped) trend adds the exact same
+    step-to-step increment forever, so later forecast steps keep growing
+    by an identical amount no matter how far out they are. The damped
+    trend must grow each step by LESS than the one before it."""
+    vals = [10.0 * (t + 1) for t in range(20)]  # a strong, steady linear trend
+    hw = forecasting.holt_winters(vals, 0, 6)
+    steps = [e["value"] for e in hw["forecast"]]
+    deltas = [steps[i] - steps[i - 1] for i in range(1, len(steps))]
+    # Each later increment must be strictly smaller than the one before --
+    # impossible with a plain (undamped) h*trend, where every delta is
+    # identical by construction.
+    assert all(deltas[i] < deltas[i - 1] for i in range(1, len(deltas)))
+
+
 def test_seasonal_decompose_recovers_strength():
     vals = [50 + 5 * math.sin(2 * math.pi * t / 4) for t in range(40)]
     d = forecasting.seasonal_decompose(vals, 4)
@@ -891,14 +906,38 @@ def test_cbn_omo_connector_aggregates_per_auction_date(monkeypatch):
     rows = list(omo.CBNOMOConnector().fetch())
 
     day1 = {r["indicator_id"]: r["value"] for r in rows if r["obs_date"] == "2026-11-10"}
+    # Audit #120: weighted by totalSuccessful (80.0 @ 17% + 40.0 @ 19%),
+    # not the plain mean (18.0) -- the 91-day tenor sold twice as much as
+    # the 182-day one, so it should count twice as much toward the average.
     assert day1 == {
         "cbn_omo_total_subscription": pytest.approx(150.0), "cbn_omo_total_successful": pytest.approx(120.0),
         "cbn_omo_amt_offered": pytest.approx(90.0), "cbn_omo_total_repaid": pytest.approx(15.0),
-        "cbn_omo_net_value": pytest.approx(105.0), "cbn_omo_rate_avg": pytest.approx(18.0),
+        "cbn_omo_net_value": pytest.approx(105.0),
+        "cbn_omo_rate_avg": pytest.approx((17.0 * 80.0 + 19.0 * 40.0) / 120.0),
     }
     day2 = {r["indicator_id"]: r["value"] for r in rows if r["obs_date"] == "2026-11-03"}
     assert "cbn_omo_rate_avg" not in day2
     assert day2["cbn_omo_total_subscription"] == pytest.approx(20.0)
+
+
+def test_cbn_omo_rate_avg_falls_back_to_plain_mean_when_no_successful_amounts(monkeypatch):
+    """Regression for #120: if every tenor on a date has a real rate but a
+    blank/zero totalSuccessful (so nothing to weight by), the weighted
+    average must fall back to the plain mean instead of silently
+    reporting 0 (division by a zero total weight)."""
+    from collectors import cbn_omo as omo
+
+    payload = [
+        {"auctionDate": "November-10-2026", "rateDescription": "Issue", "tenor": "91",
+         "totalSubscription": "100.0", "totalSuccessful": "", "amtOffered": "90.0",
+         "totalAmtRepaid": "10.0", "netValue": "70.0", "rate": "17.0000"},
+        {"auctionDate": "November-10-2026", "rateDescription": "Issue", "tenor": "182",
+         "totalSubscription": "50.0", "totalSuccessful": "0.0", "amtOffered": "",
+         "totalAmtRepaid": "5.0", "netValue": "35.0", "rate": "19.0000"},
+    ]
+    monkeypatch.setattr(omo, "_get", lambda url: payload)
+    rows = {r["indicator_id"]: r["value"] for r in omo.CBNOMOConnector().fetch()}
+    assert rows["cbn_omo_rate_avg"] == pytest.approx(18.0)
 
 
 def test_cbn_nominal_gdp_connector_annual_vs_quarterly_and_field_mapping(monkeypatch):

@@ -441,7 +441,7 @@ INDICATORS = {
     "cbn_other_major_flow": {"name": "Other Major (Debit/Credit)", "unit": "Naira Millions", "source": "CBN", "frequency": "daily", "period_months": 1},
     # CBN OMO auctions, aggregated per auction date (tenor field is too
     # continuous/messy for a fixed-bucket scheme like NTB's 91/182/364).
-    "cbn_omo_rate_avg": {"name": "OMO Average Rate", "unit": "Percent (%)", "source": "CBN", "frequency": "daily", "period_months": 1},
+    "cbn_omo_rate_avg": {"name": "OMO Weighted Average Rate (by amount sold)", "unit": "Percent (%)", "source": "CBN", "frequency": "daily", "period_months": 1},
     "cbn_omo_total_subscription": {"name": "OMO Total Subscription", "unit": "Naira Millions", "source": "CBN", "frequency": "daily", "period_months": 1},
     "cbn_omo_total_successful": {"name": "OMO Total Successful Bids", "unit": "Naira Millions", "source": "CBN", "frequency": "daily", "period_months": 1},
     "cbn_omo_amt_offered": {"name": "OMO Amount Offered", "unit": "Naira Millions", "source": "CBN", "frequency": "daily", "period_months": 1},
