@@ -1184,7 +1184,8 @@ function attachChartTools(canvasId, opts) {
 var NPE_EVENTS = [
   { date: '2020-04', label: 'COVID-19', color: '#e05252' },
   { date: '2023-01', label: 'Naira redesign', color: '#B39DDB' },
-  { date: '2023-06', label: 'FX reform', color: '#008751' }
+  { date: '2023-06', label: 'FX reform', color: '#008751' },
+  { date: '2025-07', label: 'GDP rebasing (2019 base)', color: '#F5A623' }
 ];
 /* Returns Chart.js annotation objects for every registry event that falls
    inside the plotted dates (ISO strings, ascending). */
