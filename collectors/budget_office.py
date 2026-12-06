@@ -44,10 +44,10 @@
 from __future__ import annotations
 
 import calendar
-import concurrent.futures
 import datetime
 import io
 import re
+import threading
 import time
 import urllib.request
 
@@ -83,19 +83,43 @@ def _get_once(url: str, timeout: float):
 
 
 def _get(url: str, timeout: float = 300.0, attempts: int = 3, backoff: float = 15.0) -> bytes:
-    """Hard per-attempt timeout via a worker thread (this server's
-    confirmed throughput can drop to ~11KB/s, hence the much larger default
-    timeout than the other connectors tonight) plus a backoff retry, and a
-    byte-count-vs-declared-size check inside _get_once for the silent-
-    truncation failure mode confirmed on this specific server."""
+    """Hard per-attempt timeout via an abandoned daemon thread (this
+    server's confirmed throughput can drop to ~11KB/s, hence the much
+    larger default timeout than the other connectors tonight), plus a
+    backoff retry, and a byte-count-vs-declared-size check inside
+    _get_once for the silent-truncation failure mode confirmed on this
+    specific server.
+
+    Confirmed live: urlopen's timeout bounds only each individual socket
+    read, not the whole response -- a large file trickling in just under
+    that per-read threshold can run unbounded. A ThreadPoolExecutor can't
+    fix this: its "with" block calls shutdown(wait=True) on exit, which
+    blocks for the stuck thread to finish anyway, even after
+    future.result(timeout=...) gives up, defeating the retry entirely (a
+    real ~45-minute hang on one document reproduced this exact thing). A
+    bare daemon thread is simply abandoned on timeout -- it may keep
+    reading in the background until the process exits, but it no longer
+    blocks this function or the retry loop."""
     last_exc: Exception | None = None
     for attempt in range(attempts):
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(_get_once, url, timeout)
+        result: list = []
+        error: list = []
+
+        def worker(result=result, error=error):
             try:
-                return future.result(timeout=timeout * 1.5)
+                result.append(_get_once(url, timeout))
             except Exception as exc:
-                last_exc = exc
+                error.append(exc)
+
+        t = threading.Thread(target=worker, daemon=True)
+        t.start()
+        t.join(timeout * 1.5)
+        if t.is_alive():
+            last_exc = TimeoutError(f"fetch of {url} exceeded {timeout * 1.5:.0f}s, abandoning")
+        elif error:
+            last_exc = error[0]
+        else:
+            return result[0]
         if attempt < attempts - 1:
             time.sleep(backoff * (2 ** attempt))
     raise last_exc
