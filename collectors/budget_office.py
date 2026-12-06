@@ -65,7 +65,7 @@ _DATE_RE = re.compile(r"as at\s+(" + "|".join(_MONTHS) + r")\s+(\d{4})", re.IGNO
 _SIZE_RE = re.compile(r"size=(\d+)")
 _NUMBER_RE = re.compile(r"\(?-?\d[\d,]*\.\d+\)?")
 _YEAR_CATEGORY_RE = re.compile(
-    r'href="(/index\.php/resources/internal-resources/reports/quarterly-budget-implementation/[a-z0-9-]+)"',
+    r'href="(/index\.php/resources/internal-resources/reports/quarterly-budget-implementation/([0-9]{4})[a-z0-9-]*)"',
     re.IGNORECASE,
 )
 _DOWNLOAD_LINK_RE = re.compile(r'href="(/index\.php/[a-z0-9/_-]+/download)"', re.IGNORECASE)
@@ -101,15 +101,22 @@ def _get(url: str, timeout: float = 300.0, attempts: int = 3, backoff: float = 1
     raise last_exc
 
 
-def _iter_resources():
+def _iter_resources(start_year: int = 2015):
     """Yields every quarterly Budget Implementation Report download URL,
     discovered by first finding every year sub-category (back to 2009),
-    then every /download link on each year's page."""
+    then every /download link on each year's page.
+
+    Reports before the "Table 3.9: FGN Budget Expenditure and Fiscal
+    Account" format existed (confirmed absent from the 2009 sample, which
+    uses an unrelated "Table 3" about oil production) can never be parsed
+    by this connector, so start_year skips them rather than spending this
+    confirmed slow/flaky server's time -- and every collector run's -- on
+    documents guaranteed to fail the table-finder."""
     html = _get(CATEGORY_URL).decode("utf-8", errors="replace")
-    year_paths = sorted(set(_YEAR_CATEGORY_RE.findall(html)))
-    for year_path in year_paths:
-        if year_path.rstrip("/").endswith("quarterly-budget-implementation"):
-            continue  # the category page links back to itself
+    matches = sorted(set(_YEAR_CATEGORY_RE.findall(html)), key=lambda m: m[0])
+    for year_path, year in matches:
+        if int(year) < start_year:
+            continue
         try:
             year_html = _get(f"https://budgetoffice.gov.ng{year_path}").decode("utf-8", errors="replace")
         except Exception:
@@ -198,7 +205,7 @@ class BudgetOfficeConnector(Connector):
         # being retitled) would look identical to "legitimately no new data"
         # -- the run would just silently yield fewer rows with no signal why.
         seen = skipped = 0
-        for url in _iter_resources():
+        for url in _iter_resources(start_year=start_year):
             seen += 1
             try:
                 raw = _get(url)

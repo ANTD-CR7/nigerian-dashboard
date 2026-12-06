@@ -1834,13 +1834,44 @@ def test_budget_office_get_raises_on_truncated_download(monkeypatch):
         bo._get_once("http://x/file.pdf", timeout=10.0)
 
 
+def test_budget_office_iter_resources_skips_years_before_table_3_9_format(monkeypatch):
+    """Confirmed on the live site: the 2009 report has no "Table 3.9" at
+    all -- it uses an unrelated "Table 3" about oil production, from
+    before the Budget Office adopted this report template. Fetching those
+    years is guaranteed-wasted work against a confirmed slow/flaky server,
+    every single collection run, so start_year must actually filter them
+    out rather than just being an unused parameter."""
+    from collectors import budget_office as bo
+
+    category_html = """
+    <a href="/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2009-first-quarter-budget-implementation-report">2009</a>
+    <a href="/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2018-first-quarter-budget-implementation-report">2018</a>
+    """
+    year_pages = {
+        "https://budgetoffice.gov.ng/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2009-first-quarter-budget-implementation-report":
+            '<a href="/index.php/2009q1/download">x</a>',
+        "https://budgetoffice.gov.ng/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2018-first-quarter-budget-implementation-report":
+            '<a href="/index.php/2018q1/download">x</a>',
+    }
+
+    def fake_get(url, **kwargs):
+        if url == bo.CATEGORY_URL:
+            return category_html.encode()
+        return year_pages[url].encode()
+
+    monkeypatch.setattr(bo, "_get", fake_get)
+
+    urls = list(bo._iter_resources(start_year=2015))
+    assert urls == ["https://budgetoffice.gov.ng/index.php/2018q1/download"]
+
+
 def test_budget_office_connector_skips_unparseable_document_without_aborting(monkeypatch, capsys):
     """One bad/unparseable/truncated document must not abort the whole
     run -- the other, good, documents must still be yielded -- and (audit
     #90) the skip must be visible in the run's own output."""
     from collectors import budget_office as bo
 
-    def fake_iter_resources():
+    def fake_iter_resources(start_year=2015):
         yield "http://x/bad.pdf"
         yield "http://x/good.pdf"
 
