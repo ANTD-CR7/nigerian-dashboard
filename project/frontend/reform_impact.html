@@ -146,6 +146,14 @@
   var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
   var H={apikey:KEY,Authorization:'Bearer '+KEY};
   var SPLIT='2023-06-01';
+  /* Audit #54: "before" had no lower bound, so it silently averaged each
+     series' entire history (exchange_rate back to 2001-12-10) instead of
+     the "Jan 2020 - May 2023" window this page's own intro text claims --
+     confirmed live: unbounded exchange_rate before-average is NGN 211.81,
+     vs NGN 400.73 when actually restricted to 2020-2023. BEFORE_START
+     matches the sector-growth comparison below, which already bounded
+     its own "before" correctly. */
+  var BEFORE_START='2020-01-01';
   var SET=[
     {id:'inflation',label:'Headline Inflation Rate',unit:'Percent (%)'},
     {id:'exchange_rate',label:'Exchange Rate NGN/USD',unit:'Naira per USD'},
@@ -161,7 +169,7 @@
   Promise.all(SET.map(function(x){return series(x.id);})).then(function(all){
     var rows=SET.map(function(x,i){
       var data=all[i];
-      var before=data.filter(function(d){return d.obs_date<SPLIT;}).map(function(d){return d.value;});
+      var before=data.filter(function(d){return d.obs_date>=BEFORE_START&&d.obs_date<SPLIT;}).map(function(d){return d.value;});
       var after=data.filter(function(d){return d.obs_date>=SPLIT;}).map(function(d){return d.value;});
       var mBefore=avg(before), mAfter=avg(after);
       var F=function(v){return npeFormat(v,x.id,x.unit);};
