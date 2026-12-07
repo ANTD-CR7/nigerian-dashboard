@@ -125,17 +125,20 @@ def _get(url: str, timeout: float = 300.0, attempts: int = 3, backoff: float = 1
     raise last_exc
 
 
-def _iter_resources(start_year: int = 2015):
+def _iter_resources(start_year: int = 2018):
     """Yields every quarterly Budget Implementation Report download URL,
     discovered by first finding every year sub-category (back to 2009),
     then every /download link on each year's page.
 
     Reports before the "Table 3.9: FGN Budget Expenditure and Fiscal
-    Account" format existed (confirmed absent from the 2009 sample, which
-    uses an unrelated "Table 3" about oil production) can never be parsed
-    by this connector, so start_year skips them rather than spending this
-    confirmed slow/flaky server's time -- and every collector run's -- on
-    documents guaranteed to fail the table-finder."""
+    Account" format existed can never be parsed by this connector, so
+    start_year skips them rather than spending this confirmed slow/flaky
+    server's time -- and every collector run's -- on documents guaranteed
+    to fail the table-finder. Confirmed live via a full dry run: not one
+    2015, 2016 or 2017 document (10 total) produced a usable revenue/
+    deficit pair -- 2016-12-31 found the table but failed the row match,
+    everything else found no table at all -- while every 2018 quarter
+    parsed cleanly. The default moved from 2015 to 2018 on that evidence."""
     html = _get(CATEGORY_URL).decode("utf-8", errors="replace")
     matches = sorted(set(_YEAR_CATEGORY_RE.findall(html)), key=lambda m: m[0])
     for year_path, year in matches:
@@ -223,7 +226,7 @@ class BudgetOfficeConnector(Connector):
     name = "budget_office"
     source_label = "Budget Office of the Federation"
 
-    def fetch(self, start_year: int = 2015):
+    def fetch(self, start_year: int = 2018):
         # Audit #90: a bare "except Exception: continue" per document with no
         # count or log meant a systematic break (e.g. the table moving or
         # being retitled) would look identical to "legitimately no new data"
