@@ -43,7 +43,6 @@ from .cbn_real_gdp import CBNRealGDPConnector
 from .cbn_reserves import CBNReservesConnector
 from .cbn_securities import CBNFGNBondConnector, CBNNTBConnector
 from .dmo_public_debt import DMOPublicDebtConnector
-from .fmdq_nibor import FMDQNIBORConnector
 from .nbs_cpi_state import NBSCPIStateConnector
 from .sources_scaffold import CBNConnector, NBSConnector
 from .world_bank import WorldBankConnector
@@ -55,8 +54,13 @@ DEFAULT_CONNECTORS = [
     CBNExchangeRatesConnector(), CBNNFEMConnector(), CBNFinancialDataConnector(), CBNOMOConnector(),
     CBNNominalGDPConnector(), CBNRealGDPConnector(), CBNInflationConnector(), CBNIntPaymentsConnector(),
     CBNMonthlyAvgFXConnector(), CBNReservesConnector(), CBNAssetsLiabilitiesConnector(), CBNFiveYearStatementConnector(),
-    NBSCPIStateConnector(), DMOPublicDebtConnector(), FMDQNIBORConnector(), BudgetOfficeConnector(),
+    NBSCPIStateConnector(), DMOPublicDebtConnector(), BudgetOfficeConnector(),
     CBNConnector(), NBSConnector(),
+    # Audit #92: FMDQNIBORConnector is intentionally NOT registered here --
+    # FMDQ's own site requires a redistribution licence for NIBOR that this
+    # project doesn't have (confirmed live 2026-12-07). The connector and its
+    # tests are kept in case a licence is obtained later. See main.py's
+    # INDICATORS comment and project/database/corrections/2026-12-07_fmdq_nibor_licence_removal.sql.
 ]
 
 

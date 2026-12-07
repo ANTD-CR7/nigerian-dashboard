@@ -728,14 +728,16 @@ INDICATORS = {
     "dmo_total_domestic_debt_ngn": {"name": "Total Domestic Debt (NGN)", "unit": "Naira Millions", "source": "DMO", "frequency": "quarterly", "period_months": 3},
     "dmo_total_public_debt_usd": {"name": "Total Public Debt (USD)", "unit": "USD Millions", "source": "DMO", "frequency": "quarterly", "period_months": 3},
     "dmo_total_public_debt_ngn": {"name": "Total Public Debt (NGN)", "unit": "Naira Millions", "source": "DMO", "frequency": "quarterly", "period_months": 3},
-    # FMDQ NIBOR (Nigerian Interbank Offered Rate), daily, back to Feb
-    # 2022. Confirmed distinct from CBN's own interbank-rate ids (FMDQ is
-    # NIBOR's actual benchmark administrator; different values, different
-    # tenors).
-    "fmdq_nibor_on": {"name": "NIBOR (Overnight)", "unit": "Percent (%)", "source": "FMDQ", "frequency": "daily", "period_months": 1},
-    "fmdq_nibor_1m": {"name": "NIBOR (1 Month)", "unit": "Percent (%)", "source": "FMDQ", "frequency": "daily", "period_months": 1},
-    "fmdq_nibor_3m": {"name": "NIBOR (3 Month)", "unit": "Percent (%)", "source": "FMDQ", "frequency": "daily", "period_months": 1},
-    "fmdq_nibor_6m": {"name": "NIBOR (6 Month)", "unit": "Percent (%)", "source": "FMDQ", "frequency": "daily", "period_months": 1},
+    # Audit #92: FMDQ's own market-data page lists NIBOR under "Data
+    # Redistribution" as available only "upon obtaining a licence from
+    # FMDQ Exchange" -- confirmed live at fmdqgroup.com/exchange/market-data/
+    # on 2026-12-07. This project has no such licence, so the 4
+    # fmdq_nibor_* indicators are intentionally NOT registered here and
+    # not served by the API. collectors/fmdq_nibor.py is kept (parsing
+    # logic + its own tests still run) but is no longer in
+    # DEFAULT_CONNECTORS, so no new rows are collected. The already-
+    # collected rows in the live DB are a separate, reviewable removal:
+    # see project/database/corrections/2026-12-07_fmdq_nibor_licence_removal.sql.
     # Budget Office of the Federation, quarterly, back to 2009. Only
     # Revenue and Fiscal Deficit -- the two headline figures robust
     # against this report's row-label drift across years (confirmed by
