@@ -171,6 +171,34 @@ def _chunked(rows, size=500):
         yield rows[i:i + size]
 
 
+def _fetch_existing_values(client, indicator_ids) -> dict:
+    """Returns {(indicator_id, obs_date): value} for every observation
+    currently stored under indicator_ids -- used by _upsert to skip rows
+    whose value hasn't actually changed (audit #29/#122). Paginated via
+    .range() since every connector re-fetches its full history on every
+    run, so a long-running daily series (e.g. the exchange-rate feed's
+    ~5,000 rows per currency) would otherwise exceed PostgREST's default
+    1,000-row response cap."""
+    existing: dict = {}
+    page_size = 1000
+    offset = 0
+    while True:
+        resp = (
+            client.table("observations")
+            .select("indicator_id,obs_date,value")
+            .in_("indicator_id", sorted(indicator_ids))
+            .range(offset, offset + page_size - 1)
+            .execute()
+        )
+        page = resp.data or []
+        for row in page:
+            existing[(row["indicator_id"], row["obs_date"])] = row["value"]
+        if len(page) < page_size:
+            break
+        offset += page_size
+    return existing
+
+
 def _upsert(rows) -> int:
     """Upsert observations into Supabase. Guarded twice: requires the explicit
     flag AND credentials; otherwise it is a no-op.
@@ -178,7 +206,17 @@ def _upsert(rows) -> int:
     Uses SUPABASE_SERVICE_KEY, not SUPABASE_KEY: anon is read-only as of the
     LOCKDOWN migration in project/database/setup.sql (audit finding #1/#107
     -- this previously wrote with the anon key while RLS was disabled on
-    every table it touched)."""
+    every table it touched).
+
+    Incremental writes (audit #29/#122): every connector re-fetches its full
+    history on every run (`start_year` only trims how far back a connector
+    looks, not whether it re-sends rows it already sent before), so writing
+    every row to observation_vintages unconditionally meant >70k rows/day
+    across the full connector roster, which compounds to >25M/year in an
+    append-only, never-pruned table for data that mostly never changes day
+    to day. Only rows whose value actually differs from what's already
+    stored (or that are new) get a vintage entry and an observations write;
+    unchanged rows are skipped entirely."""
     if os.environ.get("NPE_COLLECT_WRITE", "").lower() != "true":
         return 0
     url = os.environ.get("SUPABASE_URL")
@@ -190,6 +228,10 @@ def _upsert(rows) -> int:
     except ImportError:
         return 0
     client = create_client(url, key)
+    if not rows:
+        return 0
+    existing = _fetch_existing_values(client, {r["indicator_id"] for r in rows})
+    changed = [r for r in rows if existing.get((r["indicator_id"], r["obs_date"])) != r["value"]]
     # Chunked at 500 (matches project/database/seed/load_seed.py's
     # already-proven-safe batch size) so a large connector (e.g. a daily
     # series with thousands of rows) doesn't send one oversized request.
@@ -197,7 +239,7 @@ def _upsert(rows) -> int:
     # starts: the Ledger ordering guarantee now holds per-chunk rather than
     # only across the whole batch -- strictly safer, not a regression, since
     # every earlier chunk is already safely committed if a later one fails.
-    for batch in _chunked(rows):
+    for batch in _chunked(changed):
         if batch:
             client.table("observation_vintages").insert([
                 {
@@ -209,7 +251,7 @@ def _upsert(rows) -> int:
                 for r in batch
             ]).execute()
             client.table("observations").upsert(batch, on_conflict="indicator_id,obs_date").execute()
-    return len(rows)
+    return len(changed)
 
 
 def main():
