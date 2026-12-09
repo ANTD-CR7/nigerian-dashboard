@@ -5,8 +5,7 @@ sources into one place, cleans and standardises it, stores it in a single schema
 serves it through both an **interactive dashboard** and a **free, open REST API** (no
 authentication required).
 
-Built as a Final Year Project (BSc Computer Science) at **Caleb University, Imota, Lagos**,
-by **Taoheed Abdulmanan Olaosebikan** (2026).
+Built and maintained by **Taoheed Abdulmanan Olaosebikan** (2026).
 
 > **Scope note.** This is a working prototype and a controlled case-study dataset, not
 > national infrastructure. It performs no AI/ML and is not a real-time market feed; an
@@ -250,8 +249,7 @@ pytest -q            # endpoint + HATEOAS unit tests in tests/test_main.py
 
 ## Author
 
-**Taoheed Abdulmanan Olaosebikan** — BSc Computer Science, Caleb University, Imota, Lagos.
-Final Year Project, 2026. Matriculation No. 22/10267. GitHub: [@ANTD-CR7](https://github.com/ANTD-CR7).
+**Taoheed Abdulmanan Olaosebikan**. GitHub: [@ANTD-CR7](https://github.com/ANTD-CR7).
 
 Data © their respective sources (CBN, NBS, World Bank). This project aggregates and
 re-presents publicly available data for research and educational use.
