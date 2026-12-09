@@ -1285,6 +1285,7 @@ def get_coverage(request: Request, start: str | None = Query(default=None), end:
     total_observations = 0
     sources = set()
 
+    stale_count = 0
     for indicator_id, meta in INDICATORS.items():
         rows = fetch(indicator_id, start, end)
         values = [float(row["value"]) for row in rows]
@@ -1292,6 +1293,12 @@ def get_coverage(request: Request, start: str | None = Query(default=None), end:
         row_sources = sorted({row["source"] for row in rows if row.get("source")})
         sources.update(row_sources)
         total_observations += len(rows)
+        # Audit #31/#129: a per-indicator freshness check against this
+        # indicator's own declared cadence, not a flat day count applied to
+        # every series regardless of whether it updates daily or annually.
+        fresh = validation.staleness(dates[-1] if dates else None, meta["frequency"])
+        if fresh["stale"]:
+            stale_count += 1
         indicators.append({
             "indicator_id": indicator_id,
             "name": meta["name"],
@@ -1304,6 +1311,8 @@ def get_coverage(request: Request, start: str | None = Query(default=None), end:
             "minimum": round(min(values), 4) if values else None,
             "maximum": round(max(values), 4) if values else None,
             "database_sources": row_sources,
+            "stale": fresh["stale"],
+            "days_since_last": fresh["days_since_last"],
         })
 
     return {
@@ -1311,6 +1320,7 @@ def get_coverage(request: Request, start: str | None = Query(default=None), end:
         "end": end,
         "total_observations": total_observations,
         "indicator_count": len(indicators),
+        "stale_count": stale_count,
         "source_count": len(sources),
         "sources": sorted(sources),
         "indicators": indicators,

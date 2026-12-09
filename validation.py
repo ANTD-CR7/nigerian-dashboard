@@ -35,6 +35,45 @@ JUMP_FRAC = 1.5            # |value - previous| / |previous| beyond this = a lar
 MIN_RECENT_FOR_STATS = 3  # need at least this many priors before scale/jump checks fire
 MIN_PLAUSIBLE_DATE = _dt.date(1900, 1, 1)
 
+# How many days late a series' last observation can be, past its own
+# declared cadence, before it counts as stale. Not a single flat threshold
+# for every indicator (daily FX/oil data going a week dark is a real
+# problem; a quarterly GDP series doing the same is normal reporting lag) --
+# keyed by the same `frequency` string already curated in INDICATORS.
+# "policy decision" (MPC) meets roughly every 6-8 weeks but on no fixed
+# calendar, so its grace period is deliberately the loosest of the regular
+# cadences, short of being unbounded.
+STALE_GRACE_DAYS = {
+    "daily": 5,
+    "monthly": 45,
+    "quarterly": 120,
+    "annual": 420,
+    "policy decision": 100,
+}
+
+
+def staleness(last_date, frequency: str | None, *, today=None):
+    """Is this indicator's latest observation overdue for its own cadence?
+
+    `last_date`: the series' latest obs_date (date or ISO string), or None
+    if the series has no data at all. `frequency`: the indicator's curated
+    frequency string (e.g. "daily", "quarterly") -- an unrecognized or
+    missing frequency means "unknown cadence", never silently "not stale".
+
+    Returns {"stale": bool, "days_since_last": int | None, "grace_days": int | None}.
+    """
+    if last_date is None:
+        return {"stale": True, "days_since_last": None, "grace_days": None}
+    if isinstance(last_date, str):
+        last_date = _dt.date.fromisoformat(last_date)
+    today = today or _dt.date.today()
+    days_since = (today - last_date).days
+    grace = STALE_GRACE_DAYS.get((frequency or "").lower())
+    if grace is None:
+        return {"stale": None, "days_since_last": days_since, "grace_days": None}
+    return {"stale": days_since > grace, "days_since_last": days_since, "grace_days": grace}
+
+
 # Per-unit single-observation plausible range, keyed by a coarse "kind" derived
 # from the unit label so it covers every indicator without a per-id table.
 # (lo, hi); None = unbounded that side. Breaching this is a "warn", not an

@@ -1,5 +1,7 @@
 """Tests for the data validation layer (audit #31)."""
 
+import datetime as _dt
+
 import validation
 
 
@@ -104,3 +106,41 @@ def test_range_for_unit():
     assert validation.range_for_unit("Percent (%)") == (-100.0, 1000.0)
     assert validation.range_for_unit("Naira per USD")[0] == 0.0
     assert validation.range_for_unit("Naira Thousands") is None  # amounts unbounded (scale check guards)
+
+
+# ── frequency-aware staleness ────────────────────────────────────────
+
+def test_staleness_uses_the_indicators_own_cadence_not_a_flat_threshold():
+    """A daily series going dark for 10 days is stale; a quarterly series
+    with the exact same real-world gap (10 days since its last point) is
+    not -- the grace period must come from the indicator's own declared
+    frequency, never one flat day count applied to every series."""
+    today = _dt.date(2025, 6, 15)
+    last = _dt.date(2025, 6, 5)  # 10 days ago for both
+    daily = validation.staleness(last, "daily", today=today)
+    quarterly = validation.staleness(last, "quarterly", today=today)
+    assert daily["stale"] is True
+    assert quarterly["stale"] is False
+    assert daily["days_since_last"] == quarterly["days_since_last"] == 10
+
+
+def test_staleness_accepts_iso_string_dates():
+    today = _dt.date(2025, 6, 15)
+    result = validation.staleness("2025-06-05", "daily", today=today)
+    assert result["stale"] is True
+    assert result["days_since_last"] == 10
+
+
+def test_staleness_no_data_at_all_is_always_stale():
+    result = validation.staleness(None, "monthly")
+    assert result["stale"] is True
+    assert result["days_since_last"] is None
+
+
+def test_staleness_unknown_frequency_is_unknown_not_fresh():
+    """An indicator with no recognized cadence must not be silently
+    reported as fresh -- unknown stays unknown (None), distinct from
+    both True and False."""
+    result = validation.staleness(_dt.date(2020, 1, 1), "some new cadence", today=_dt.date(2025, 1, 1))
+    assert result["stale"] is None
+    assert result["grace_days"] is None

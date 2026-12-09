@@ -9,7 +9,7 @@ import asyncio
 import io as _io
 import math
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -3317,6 +3317,27 @@ def test_coverage_defaults_to_full_history_not_2020(monkeypatch):
     assert r.status_code == 200
     assert r.json()["start"] == "1900-01-01"
     assert all(s == "1900-01-01" for s in seen_starts)
+
+
+def test_coverage_staleness_respects_each_indicators_own_cadence(monkeypatch):
+    """Audit #31/#129: /api/v1/coverage's per-indicator freshness must use
+    each indicator's own declared frequency, not a flat day count -- a
+    10-day-old daily series (exchange_rate) is stale, the identical 10-day
+    gap on a quarterly series (gdp_growth) is not."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    ten_days_ago = (date.today() - timedelta(days=10)).isoformat()
+
+    def fake_fetch(indicator_id, start, end):
+        return [{"obs_date": ten_days_ago, "value": 1.0, "source": "TEST"}]
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/coverage")
+    assert r.status_code == 200
+    by_id = {row["indicator_id"]: row for row in r.json()["indicators"]}
+    assert by_id["exchange_rate"]["stale"] is True   # daily, 10 days late
+    assert by_id["gdp_growth"]["stale"] is False      # quarterly, 10 days is normal
 
 
 def test_export_csv_defaults_to_full_history_not_2020(monkeypatch):
