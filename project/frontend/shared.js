@@ -2,8 +2,7 @@
  * NPEDATA — Nigerian Public Economic Data Aggregation and Analytics Platform
  * Shared page utilities (charts, analytics, UI).
  *
- * Copyright 2026 Taoheed Abdulmanan Olaosebikan (Matric 22/10267,
- * Computer Science, Caleb University, Lagos). All original code by the author.
+ * Copyright 2026 Taoheed Abdulmanan Olaosebikan. All original code by the author.
  * Licensed under the Apache License, Version 2.0 — see LICENSE and NOTICE.
  * http://www.apache.org/licenses/LICENSE-2.0
  *
@@ -59,8 +58,6 @@
   /* ─── Authorship signature (provenance "DNA") ─── */
   var NPEDATA_AUTHOR = Object.freeze({
     author: 'Taoheed Abdulmanan Olaosebikan',
-    matric: '22/10267',
-    institution: 'Caleb University, Lagos',
     project: 'NPEDATA',
     year: 2026,
     github: 'ANTD-CR7',
@@ -70,7 +67,7 @@
   try {
     window.NPEDATA_AUTHOR = NPEDATA_AUTHOR;
     console.log(
-      '%cNPEDATA%c  Designed & developed by Taoheed Abdulmanan Olaosebikan (22/10267), Caleb University.\n' +
+      '%cNPEDATA%c  Designed & developed by Taoheed Abdulmanan Olaosebikan.\n' +
       'Apache-2.0 licensed. Provenance fingerprint 3B191F211C44C128.',
       'font-weight:bold;color:#00A362', 'color:#888'
     );
@@ -625,6 +622,16 @@ function npeApplyPlatformStats() {
       if (v != null) el.textContent = v.toLocaleString('en-US');
     });
   }).catch(function () { /* leave static fallback text in place on failure */ });
+}
+
+// Audit #37: "2020-2026" range labels were spelled out as static text
+// across a dozen pages -- correct today, but a time bomb that goes stale
+// every Jan 1st with no code change to blame. Pages now wrap just the
+// trailing year in <span class="npe-end-year">2026</span>; this fills it
+// in from the real clock so the label never needs touching again.
+function npeApplyEndYear() {
+  var year = String(new Date().getFullYear());
+  document.querySelectorAll('.npe-end-year').forEach(function (el) { el.textContent = year; });
 }
 
 function npeCategory(id) {
@@ -1392,4 +1399,6 @@ function attachEventToggle(canvasId) {
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+
+  npeApplyEndYear();
 })();
