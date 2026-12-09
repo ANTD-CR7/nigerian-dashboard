@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="NPEDATA embed">
 <meta name="twitter:description" content="Nigerian public economic data with open API access.">
 <meta name="twitter:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js" integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0" crossorigin="anonymous"></script>
 <style>
   /* Self-contained on purpose: an embed must not depend on the site's CSS/JS. */
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -55,7 +55,7 @@
 </head>
 <body>
   <div class="hd"><span class="name" id="e-name">NPEDATA</span><span class="val" id="e-val"></span></div>
-  <div class="wrap"><canvas id="e-chart"></canvas></div>
+  <div class="wrap"><canvas id="e-chart" aria-label="Chart for the embedded indicator" role="img"></canvas></div>
   <div class="msg" id="e-msg">Loading…</div>
   <div class="ft"><span id="e-src"></span><a id="e-link" href="https://antd-cr7.github.io/nigerian-dashboard/" target="_blank" rel="noopener">NPEDATA ↗</a></div>
 <script>
@@ -72,30 +72,50 @@
     if(a>=1e12)return (v/1e12).toFixed(2)+'T'; if(a>=1e9)return (v/1e9).toFixed(2)+'B';
     if(a>=1e6)return (v/1e6).toFixed(2)+'M'; if(a>=1e3)return (v/1e3).toFixed(1)+'K';
     return String(Math.round(v*100)/100);}
+  // Kept in sync with shared.js npeScale/npeUnitMul/npeFormat (#79/#111/#135).
+  var EMBED_NAIRA_THOUSANDS={cbn_bankers_deposits:1,cbn_capital_subscribed:1,cbn_convertible_currencies:1,cbn_currency_issued:1,cbn_debt_service_payments:1,cbn_fed_govt_securities:1,cbn_fixed_assets:1,cbn_general_reserves:1,cbn_gold:1,cbn_govt_deposits:1,cbn_imf_gold_tranche:1,cbn_instruments_outstanding:1,cbn_int_payments_total:1,cbn_letters_of_credit:1,cbn_other_assets:1,cbn_other_deposits:1,cbn_other_liabilities:1,cbn_other_reserves:1,cbn_other_securities:1,cbn_rediscount_advances:1,cbn_sdr_holdings:1,cbn_total_assets:1,cbn_total_capitalization:1,cbn_total_deposits:1,cbn_total_direct_remittances:1,cbn_total_external_reserve:1,cbn_total_liabilities:1};
   function scaleMul(id){
     if(/^cbn_annual/.test(id))return 1e6;
-    if(/^(cbn_total|cbn_gold|cbn_govt|cbn_bankers|cbn_currency_issued)/.test(id))return 1e3;
+    if(EMBED_NAIRA_THOUSANDS[id])return 1e3;
     if(id==='currency_circulation_full'||id==='currency_circulation')return 1e6;
     return 0;}
+  function unitMul(u){if(/thousand/i.test(u))return 1e3;if(/million/i.test(u))return 1e6;if(/billion/i.test(u))return 1e9;return 1;}
   function fmtVal(v,unit){
     if(v==null||!isFinite(v))return '—'; unit=unit||'';
-    var m=scaleMul(id); if(m)return '₦'+abbrev(v*m);
     if(/percent|%/i.test(unit))return v.toFixed(2)+'%';
-    if(/per (usd|gbp|eur|[a-z]{3})|naira per/i.test(unit))return '₦'+v.toLocaleString('en-US',{maximumFractionDigits:2});
+    if(/naira per|ngn per|per (usd|gbp|eur|cny|chf|zar|aed|sar|sdr|cfa|waua)/i.test(unit))return '₦'+v.toLocaleString('en-US',{maximumFractionDigits:2});
+    if(/usd per barrel/i.test(unit))return '$'+v.toFixed(2);
+    if(/barrel/i.test(unit))return abbrev(v);
     if(/usd billion/i.test(unit))return '$'+v.toFixed(2)+'B';
     if(/^usd$/i.test(unit))return '$'+abbrev(v);
     if(/count/i.test(unit))return Math.round(v).toLocaleString('en-US');
-    if(/ngn billions|naira billions/i.test(unit))return '₦'+(Math.abs(v)>=1000?(v/1000).toFixed(2)+'T':v.toFixed(1)+'B');
-    if(/ngn millions|naira millions/i.test(unit))return '₦'+(Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'T':(Math.abs(v)>=1e3?(v/1e3).toFixed(2)+'B':v.toFixed(1)+'M'));
-    if(/ngn thousands|naira thousands/i.test(unit))return '₦'+(v/1e9).toFixed(2)+'T';
-    if(/ngn|naira/i.test(unit))return '₦'+(Math.abs(v)<1e6?v.toLocaleString('en-US',{maximumFractionDigits:2}):abbrev(v));
+    if(/index/i.test(unit))return v.toFixed(2);
+    var m=scaleMul(id);
+    if(m||/naira|ngn/i.test(unit)){var mul=m||unitMul(unit),s=v*mul;if(mul===1&&Math.abs(s)<1e6)return '₦'+s.toLocaleString('en-US',{maximumFractionDigits:2});return '₦'+abbrev(s);}
     return abbrev(v);}
   function fmtDate(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
   function fail(m){document.getElementById('e-msg').textContent=m;}
 
+  // Supabase caps one response at 1000 rows and drops the newest (ascending
+  // sort), so an un-paged fetch showed a years-old "latest" value (audit #53).
+  // Minimal paginator -- embed.html is standalone and does not load shared.js.
+  async function fetchAll(url){
+    var PAGE=1000,all=[],from=0,j=url.indexOf('?')===-1?'?':'&';
+    while(true){
+      var r=await fetch(url+j+'limit='+PAGE+'&offset='+from,{headers:H});
+      if(!r.ok){if(from===0){try{return await r.json();}catch(e){return [];}}break;}
+      var b=await r.json();
+      if(!Array.isArray(b)||b.length===0)break;
+      all=all.concat(b);
+      if(b.length<PAGE)break;
+      from+=PAGE;
+    }
+    return all;
+  }
+
   Promise.all([
     fetch(SB+'/indicators?id=eq.'+id+'&select=id,name,unit,source',{headers:H}).then(function(r){return r.json();}),
-    fetch(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc',{headers:H}).then(function(r){return r.json();})
+    fetchAll(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc')
   ]).then(function(res){
     var meta=res[0]&&res[0][0], rows=res[1]||[];
     if(!meta||!rows.length){fail('Unknown indicator: "'+id+'" — see npedata api docs for valid ids');return;}

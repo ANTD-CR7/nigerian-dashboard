@@ -1,33 +1,49 @@
 name: Collect source data
 
-# Automated data collection. Runs weekly (and on demand). By default it only
-# produces a reviewable JSON snapshot artifact -- it does NOT write to the
-# database. To let it upsert into Supabase, set the repo secrets and flip
-# NPE_COLLECT_WRITE to "true".
+# Automated data collection. Runs daily (and on demand) -- several CBN
+# connectors publish daily (interbank rates, exchange rates, NFEM), so a
+# weekly cadence left them up to 6 days stale before this was changed from
+# weekly to daily. CBN doesn't publish on weekends, so those days are
+# harmless no-ops. By default this only produces a reviewable JSON snapshot
+# artifact -- it does NOT write to the database. To let it upsert into
+# Supabase, set the repo secrets (SUPABASE_URL, SUPABASE_SERVICE_KEY -- the
+# service-role key, never the anon key; see project/database/setup.sql's
+# LOCKDOWN section, audit finding #1/#107) and flip NPE_COLLECT_WRITE to
+# "true".
 
 on:
   schedule:
-    - cron: "17 5 * * 1"   # every Monday 05:17 UTC
+    - cron: "17 5 * * *"   # every day at 05:17 UTC
   workflow_dispatch: {}
 
 jobs:
   collect:
     runs-on: ubuntu-latest
+    # Audit #89: each connector's own per-request hard timeout (via a
+    # worker thread, since urlopen's timeout doesn't reliably bound a
+    # DNS-resolution hang) already existed, but nothing bounded the WHOLE
+    # job -- 29 connectors run sequentially, so a widespread outage hitting
+    # several at once could still run for hours with no GitHub Actions job
+    # timeout set at all (defaults to 360 minutes). 90 minutes comfortably
+    # covers a normal run (some of these sources are individually slow --
+    # one logs requests up to ~4 minutes even when succeeding) while still
+    # bounding the real worst case.
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Run collectors (demo-safe snapshot)
         env:
           NPE_COLLECT_WRITE: ${{ vars.NPE_COLLECT_WRITE }}   # "true" to write
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
-          pip install supabase >/dev/null 2>&1 || true
+          pip install supabase openpyxl pdfplumber
           python -m collectors.runner ${{ vars.NPE_COLLECT_WRITE == 'true' && '--write' || '' }}
       - name: Upload snapshot artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: collected-data
           path: data/collected/*.json

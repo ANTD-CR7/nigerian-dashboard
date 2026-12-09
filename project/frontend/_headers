@@ -1,0 +1,93 @@
+# Real, header-level clickjacking defense for the Cloudflare Pages mirror of
+# this site (npedata.pages.dev) -- same rationale as netlify.toml at the repo
+# root. GitHub Pages (antd-cr7.github.io), this project's canonical URL,
+# cannot set custom response headers on its own *.github.io domain at all, so
+# shared.js carries a client-side frame-busting fallback there instead. Both
+# Netlify and Cloudflare Pages support real headers via a file like this one,
+# so this is a real fix on this mirror, not the client-side fallback.
+#
+# Only CSP's frame-ancestors is set, not the legacy X-Frame-Options header:
+# it's supported by every current browser and enforced ahead of
+# X-Frame-Options when both are present -- but X-Frame-Options has no "allow
+# everyone" value, and embed.html needs a different value than every other
+# page here.
+#
+# This file is read by BOTH Cloudflare Pages and Netlify (both treat a
+# `_headers` file in the publish directory as native config, in addition to
+# netlify.toml), and the two disagree on what happens when two rules match
+# the same request and set the same header: Netlify lets the more specific
+# path REPLACE the general one (confirmed live via netlify.toml's own
+# equivalent rule), but Cloudflare Pages JOINS the values with a comma
+# instead, unless the more specific rule first detaches the header with a
+# Cloudflare-only "!" line -- a directive Netlify doesn't understand and
+# rejects as an invalid header rule. Rather than branch on syntax only one
+# of the two platforms supports, every page other than embed.html is listed
+# explicitly below, so no two rules ever match the same URL on either
+# platform and there is nothing to join, override, or detach.
+#
+# Maintenance: a new HTML page needs its own 'none' block added below (same
+# as every other page here) -- it silently gets NO clickjacking header at
+# all otherwise, since nothing here matches it by default.
+
+/
+  Content-Security-Policy: frame-ancestors 'none'
+/about.html
+  Content-Security-Policy: frame-ancestors 'none'
+/analytics.html
+  Content-Security-Policy: frame-ancestors 'none'
+/api_docs.html
+  Content-Security-Policy: frame-ancestors 'none'
+/assets_liabilities.html
+  Content-Security-Policy: frame-ancestors 'none'
+/briefing.html
+  Content-Security-Policy: frame-ancestors 'none'
+/compare.html
+  Content-Security-Policy: frame-ancestors 'none'
+/currency_circulation.html
+  Content-Security-Policy: frame-ancestors 'none'
+/currency_converter.html
+  Content-Security-Policy: frame-ancestors 'none'
+/data_sources.html
+  Content-Security-Policy: frame-ancestors 'none'
+/exchange_rate.html
+  Content-Security-Policy: frame-ancestors 'none'
+/financial_statement.html
+  Content-Security-Policy: frame-ancestors 'none'
+/gdp.html
+  Content-Security-Policy: frame-ancestors 'none'
+/index.html
+  Content-Security-Policy: frame-ancestors 'none'
+/inflation.html
+  Content-Security-Policy: frame-ancestors 'none'
+/interest_rate.html
+  Content-Security-Policy: frame-ancestors 'none'
+/multicurrency.html
+  Content-Security-Policy: frame-ancestors 'none'
+/nfem.html
+  Content-Security-Policy: frame-ancestors 'none'
+/playground.html
+  Content-Security-Policy: frame-ancestors 'none'
+/privacy.html
+  Content-Security-Policy: frame-ancestors 'none'
+/reform_impact.html
+  Content-Security-Policy: frame-ancestors 'none'
+/reserves.html
+  Content-Security-Policy: frame-ancestors 'none'
+/roadmap.html
+  Content-Security-Policy: frame-ancestors 'none'
+/status.html
+  Content-Security-Policy: frame-ancestors 'none'
+/whatsnew.html
+  Content-Security-Policy: frame-ancestors 'none'
+
+/embed.html
+  Content-Security-Policy: frame-ancestors *
+
+# Lets status.html, cross-origin from any of this site's other mirrors, do
+# a real fetch() here instead of a no-cors probe (audit #129): no-cors
+# always resolves successfully for any reachable server regardless of HTTP
+# status, so it could only ever detect "completely unreachable", not a
+# broken/misconfigured deploy serving errors. No overlap with the page
+# rules above (no wildcard here), so nothing to join/override/detach.
+/health.json
+  Access-Control-Allow-Origin: *

@@ -5,13 +5,13 @@ sources into one place, cleans and standardises it, stores it in a single schema
 serves it through both an **interactive dashboard** and a **free, open REST API** (no
 authentication required).
 
-Built as a Final Year Project (BSc Computer Science) at **Caleb University, Imota, Lagos**,
-by **Taoheed Abdulmanan Olaosebikan** (2026).
+Built and maintained by **Taoheed Abdulmanan Olaosebikan** (2026).
 
 > **Scope note.** This is a working prototype and a controlled case-study dataset, not
-> national infrastructure. It performs no AI/ML and is not a real-time market feed; data
-> is collected manually from published sources and ingested via CSV/API. The value is in
-> the aggregation, standardisation, analytics and open-API layers on top of that data.
+> national infrastructure. It performs no AI/ML and is not a real-time market feed; an
+> automated daily pipeline pulls from published sources, but each source only publishes on
+> its own schedule, so figures can lag the present. The value is in the aggregation,
+> standardisation, analytics and open-API layers on top of that data.
 
 ---
 
@@ -28,18 +28,21 @@ by **Taoheed Abdulmanan Olaosebikan** (2026).
 
 ## What's inside the data
 
-- **122 indicators**, **~12,100 observations**.
+- **Hundreds of indicators** across hundreds of thousands of observations, growing daily
+  (exact counts are served live at `GET /api/v1/coverage`, not restated here where they'd
+  go stale).
 - **Sources:** Central Bank of Nigeria (CBN), National Bureau of Statistics (NBS),
-  World Bank Open Data.
+  World Bank Open Data, Debt Management Office (DMO), FMDQ, IMF, Budget Office of the
+  Federation.
 - **Coverage** (varies by indicator):
 
 | Domain | Indicators | Frequency | Range | Source |
 |---|---|---|---|---|
-| Exchange rate (NGN/USD) | official monthly avg | monthly | 2020–2026 | CBN |
+| Exchange rate (NGN/USD) | official rate | daily | 2001–2026 | CBN |
 | Multi-currency | 11 currencies × buying/central/selling | monthly | 2020–2026 (AED: Jan–Apr 2026) | CBN |
 | NFEM | daily closing/high/low/weighted avg + turnover | daily | Dec 2024–Apr 2026 (348 sessions) | CBN |
 | Monetary Policy Rate | MPR | per MPC meeting | 2020–2025 | CBN |
-| FX reserves | gross / liquid / blocked | monthly | 2020–2026 | CBN |
+| FX reserves | gross / liquid / blocked | daily | 2020–2026 | CBN |
 | CBN balance sheet | 6 line items | monthly | 2005–2023 (₦'000) | CBN |
 | Annual financial statement | assets, reserves, surplus, income… | annual | 1960–2012 (₦ million) | CBN |
 | Currency in circulation | total | monthly | 2002–2024 (₦ million) | CBN |
@@ -66,10 +69,31 @@ Collect  →  Validate  →  Standardise  →  Store  →  Analyse  →  API  �
 ```
 
 - **Storage model:** three tables — `indicators`, `data_sources`, `observations`
-  (long/tidy: one row per indicator per date).
+  (long/tidy: one row per indicator per date) — plus `observation_vintages`, an
+  append-only archive: every value ever written is kept permanently alongside any
+  later revision, timestamped. `observations` always reflects the latest value;
+  `observation_vintages` never forgets what it used to say.
+  - **Immutability:** the `anon` database role has `INSERT`/`SELECT` only on
+    `observation_vintages` — `UPDATE`/`DELETE` are revoked at the grant level and no
+    row-level policy permits them either, so the app's own write path cannot alter
+    history even by mistake. This does not hold against the table owner or a
+    service-role key (neither of which this app uses today).
+  - **Backfill honesty:** vintages created from pre-existing `observations` rows are
+    flagged `is_backfill = true` because their `recorded_at` is only an approximation
+    (when the row was inserted into this database, not its true original publish
+    date). Only vintages recorded going forward are exact.
 - **Analytics** are computed on demand (Pearson correlation, period/YoY change, trend
   direction, simple linear-regression forecast) — in the API (Python) and, for the
   compare/analytics pages, client-side in JavaScript.
+  - **`context` (disclosed statistics):** `/api/v1/analytics/{indicator_id}` also returns
+    a `context` block — percentile rank, z-score, and move-significance (flagged at 2
+    standard deviations), computed against the indicator's full history as reconstructed
+    from `observation_vintages` at request time, never against an arbitrary requested
+    date window. Classical statistics only, same "no AI/ML" principle as the rest of the
+    platform. Below a minimum of 30 observations, `context` is a refusal —
+    `{"insufficient_history": true, "observations_available": N, "minimum_required": 30}`
+    — rather than a statistically meaningless number; this affects `gdp_usd`, `gdp_growth`,
+    and `mpr` today.
 - **API** follows the Richardson Maturity Model **Level 3 (HATEOAS)**: responses include
   `_links`, and CSV exports carry an RFC 8288 `Link` header.
 
@@ -175,7 +199,7 @@ Base URL: `https://npedata-api.onrender.com` · All responses JSON with a `_link
 | GET | `/api/v1/gdp-sectors` | Real GDP by sector |
 | GET | `/api/v1/cbn-balance-sheet` | CBN balance-sheet items |
 | GET | `/api/v1/analytics` | Pearson correlation: inflation vs exchange rate |
-| GET | `/api/v1/analytics/{indicator_id}` | Latest, period & YoY change, trend, OLS forecast |
+| GET | `/api/v1/analytics/{indicator_id}` | Latest, period & YoY change, trend, OLS forecast, Rater `context` |
 | GET | `/api/v1/coverage` | Observation counts, date ranges, sources per indicator |
 | GET | `/api/v1/export/{indicator_id}` | Export one indicator as CSV |
 | POST | `/api/v1/observations` | Validate one normalised observation* |
@@ -225,8 +249,7 @@ pytest -q            # endpoint + HATEOAS unit tests in tests/test_main.py
 
 ## Author
 
-**Taoheed Abdulmanan Olaosebikan** — BSc Computer Science, Caleb University, Imota, Lagos.
-Final Year Project, 2026. Matriculation No. 22/10267. GitHub: [@ANTD-CR7](https://github.com/ANTD-CR7).
+**Taoheed Abdulmanan Olaosebikan**. GitHub: [@ANTD-CR7](https://github.com/ANTD-CR7).
 
 Data © their respective sources (CBN, NBS, World Bank). This project aggregates and
 re-presents publicly available data for research and educational use.

@@ -11,8 +11,16 @@ pythonpath = ["."]
 [tool.ruff]
 line-length = 110
 target-version = "py310"
-extend-exclude = ["offline_backup", "project/frontend", "sdk"]
+# docs/ holds one-off thesis/defence-report build scripts (slides, docx
+# conversion), not the deployed product.
+extend-exclude = ["project/frontend", "sdk", "docs"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-ignore = ["E501"]  # line length handled by formatter, not enforced hard
+ignore = [
+    "E501",  # line length handled by formatter, not enforced hard
+    # FastAPI's Form(...)/File(...) MUST be called as the default value --
+    # that's how its dependency-injection system recognizes the parameter.
+    # B008 doesn't know about this and flags every endpoint signature.
+    "B008",
+]

@@ -2,14 +2,41 @@
  * NPEDATA — Nigerian Public Economic Data Aggregation and Analytics Platform
  * Shared page utilities (charts, analytics, UI).
  *
- * Copyright 2026 Taoheed Abdulmanan Olaosebikan (Matric 22/10267,
- * Computer Science, Caleb University, Lagos). All original code by the author.
+ * Copyright 2026 Taoheed Abdulmanan Olaosebikan. All original code by the author.
  * Licensed under the Apache License, Version 2.0 — see LICENSE and NOTICE.
  * http://www.apache.org/licenses/LICENSE-2.0
  *
  * Authorship provenance fingerprint (see PROVENANCE.json):
  *   3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966
  */
+
+/* ─── Clickjacking defense ───────────────────────────────────────────────
+   GitHub Pages serves this entire site with no way to set an
+   X-Frame-Options or Content-Security-Policy frame-ancestors response
+   header -- there is no server config to change on this host, so no
+   header-level fix is possible here. (A frame-ancestors value inside a
+   <meta> tag is explicitly ignored by browsers per the CSP spec -- it is
+   not a working substitute, so this isn't done either.) This client-side
+   fallback -- try to break out to the top frame, or blank the page if a
+   sandboxed iframe blocks that -- is weaker than a real header, but it's
+   the only mitigation available without adding external infrastructure
+   (e.g. a CDN proxy in front of GitHub Pages) in front of this site.
+   embed.html is deliberately unaffected: it does not load shared.js,
+   since its entire purpose is to BE iframed on other sites. */
+(function () {
+  if (window.top === window.self) return;
+  try {
+    window.top.location = window.self.location.href;
+  } catch (e) {
+    document.body.innerHTML = '';
+    var warn = document.createElement('div');
+    warn.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;' +
+      'justify-content:center;background:#0d0f18;color:#f5f0e8;' +
+      'font-family:"IBM Plex Mono",monospace;text-align:center;padding:24px;z-index:999999;';
+    warn.textContent = "This page can't be displayed inside another site's frame.";
+    document.body.appendChild(warn);
+  }
+})();
 
 /* ─── Privacy-friendly analytics (OPT-IN) ───────────────────────────────
    Off by default: no cookies, no tracking, nothing sent. To turn it on, sign
@@ -31,8 +58,6 @@
   /* ─── Authorship signature (provenance "DNA") ─── */
   var NPEDATA_AUTHOR = Object.freeze({
     author: 'Taoheed Abdulmanan Olaosebikan',
-    matric: '22/10267',
-    institution: 'Caleb University, Lagos',
     project: 'NPEDATA',
     year: 2026,
     github: 'ANTD-CR7',
@@ -42,7 +67,7 @@
   try {
     window.NPEDATA_AUTHOR = NPEDATA_AUTHOR;
     console.log(
-      '%cNPEDATA%c  Designed & developed by Taoheed Abdulmanan Olaosebikan (22/10267), Caleb University.\n' +
+      '%cNPEDATA%c  Designed & developed by Taoheed Abdulmanan Olaosebikan.\n' +
       'Apache-2.0 licensed. Provenance fingerprint 3B191F211C44C128.',
       'font-weight:bold;color:#00A362', 'color:#888'
     );
@@ -63,14 +88,21 @@
     burger.addEventListener('click', function(e) {
       e.stopPropagation();
       mobileMenu.classList.toggle('open');
+      // Audit #68: the menu's own open/closed state had no visual echo on
+      // the burger button itself, which stayed 3 flat lines even while
+      // open -- nothing told the user tapping it again would close
+      // (rather than re-open) the menu. Mirrors the open state onto the
+      // button so CSS can morph it into a close (X) icon.
+      burger.classList.toggle('active', mobileMenu.classList.contains('open'));
     });
     document.addEventListener('click', function(e) {
       if (!e.target.closest('.navbar') && !e.target.closest('#mobile-menu')) {
         mobileMenu.classList.remove('open');
+        burger.classList.remove('active');
       }
     });
     mobileMenu.querySelectorAll('a').forEach(function(link) {
-      link.addEventListener('click', function() { mobileMenu.classList.remove('open'); });
+      link.addEventListener('click', function() { mobileMenu.classList.remove('open'); burger.classList.remove('active'); });
     });
   }
 
@@ -83,7 +115,18 @@
         }
       });
     }, { threshold: 0.1 });
-    document.querySelectorAll('.reveal').forEach(function(el) { revealObs.observe(el); });
+    document.querySelectorAll('.reveal').forEach(function(el) {
+      // Audit #67: content already in the viewport on load used to wait on
+      // the observer's own (async, sometimes visibly delayed) callback
+      // before fading in, so above-the-fold content could render blank for
+      // a beat. Checking the real geometry up front and revealing those
+      // elements immediately, with no animation delay, removes that wait
+      // entirely instead of just hoping the callback is fast enough.
+      var r = el.getBoundingClientRect();
+      var inViewport = r.top < (window.innerHeight || document.documentElement.clientHeight) && r.bottom > 0;
+      if (inViewport) { el.classList.add('visible'); }
+      else { revealObs.observe(el); }
+    });
   } else {
     document.querySelectorAll('.reveal').forEach(function(el) { el.classList.add('visible'); });
   }
@@ -267,6 +310,61 @@ function showLoadError(err) {
 /* ─── Last-updated timestamp ─── */
 var SHARED_SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 var SHARED_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+
+/* ─── Paginated fetch (audit #53) ───
+   This Supabase project caps a single response at 1000 rows regardless of the
+   query (confirmed via the Open API's own _paginate note), and because rows
+   are sorted ascending, the cutoff silently drops the NEWEST rows -- which is
+   why dashboard pages were stuck showing early-2024 "latest" values while the
+   API (already paginated) showed current ones. Pages fetch through this helper
+   so every row is retrieved, using the same Range-header paging the supabase-js
+   client uses server-side. Returns the full rows array (same shape as
+   fetch(...).then(r => r.json()) returned before). */
+async function npeFetchAll(url, headers) {
+  var PAGE = 1000, all = [], from = 0;
+  var joiner = url.indexOf('?') === -1 ? '?' : '&';
+  while (true) {
+    var paged = url + joiner + 'limit=' + PAGE + '&offset=' + from;
+    var r = await fetch(paged, { headers: headers });
+    if (!r.ok) {                                  // fall back to a single page rather than throw
+      if (from === 0) { try { return await r.json(); } catch (e) { return []; } }
+      break;
+    }
+    var batch = await r.json();
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    all = all.concat(batch);
+    if (batch.length < PAGE) break;               // last (partial) page reached
+    from += PAGE;
+  }
+  return all;
+}
+
+/* ─── Dynamic "To" date (audit #37) ───
+   Date filters used to default to a hardcoded 2026-12-31, which silently
+   truncates everything after that date from 2027 on. Default any end-date
+   input to today instead. */
+function npeTodayISO() { return new Date().toISOString().slice(0, 10); }
+
+/* ─── HTML-escape DB-sourced strings before innerHTML (audit #3) ───
+   Indicator names/labels come straight from Supabase and were being
+   concatenated into innerHTML unescaped on several pages -- a stored-XSS
+   path if any indicator's name/label ever contained markup. */
+function npeEsc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+(function () {
+  function setEndDates() {
+    ['flt-end', 'bf-to', 'pearson-end'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && (!el.value || el.value >= '2026-12-31')) el.value = npeTodayISO();
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setEndDates);
+  } else {
+    setEndDates();
+  }
+})();
 function attachLastUpdated(elId, indicatorId, sourceLabel) {
   var el = document.getElementById(elId);
   if (!el) return;
@@ -462,9 +560,14 @@ function drawSparkline(elId, series, color) {
    indicators with one correct implementation.
    ═══════════════════════════════════════════════════════════════════ */
 
-/* Fetch the full indicator catalogue (id, name, unit, source) + category. */
+/* Fetch the full indicator catalogue (id, name, unit, source) + category.
+   limit was a hardcoded 300 (audit #58-adjacent): the live indicators table
+   has grown past that to 493 rows, so ~39% of indicators were silently
+   missing from every search/dropdown/heatmap built from this. 1000 covers
+   today's count with headroom and matches PostgREST's own default page cap
+   (a higher value wouldn't return more without pagination anyway). */
 function npeCatalogue() {
-  return fetch(SHARED_SB + '/indicators?select=id,name,unit,source&limit=300',
+  return fetch(SHARED_SB + '/indicators?select=id,name,unit,source&limit=1000',
       { headers: { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY } })
     .then(function (r) { return r.json(); })
     .then(function (rows) {
@@ -473,6 +576,62 @@ function npeCatalogue() {
           return a.category.localeCompare(b.category) || a.name.localeCompare(b.name);
         });
     });
+}
+
+/* ─── Live platform-wide stats (audit #58) ───
+   "122 indicators", "12,100 records" and "1960 - Apr 2026" were hardcoded
+   across several pages and drifted badly stale (the live database has
+   grown past 490 indicators and 350,000+ observations, still growing via
+   the daily collector) -- nothing updated them as the data grew. Fetched
+   once per page load and cached in-memory; call npeApplyPlatformStats()
+   after DOMContentLoaded and give any element that cites one of these
+   figures a data-npe-stat="indicatorCount|observationCount|latestYear"
+   attribute instead of a literal number, so it can never drift silently
+   again. */
+var _npePlatformStatsPromise = null;
+function npePlatformStats() {
+  if (_npePlatformStatsPromise) return _npePlatformStatsPromise;
+  var H = { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY, Prefer: 'count=exact' };
+  function total(r) {
+    var cr = r.headers.get('content-range'); // e.g. "0-0/493"
+    var n = cr && Number(cr.split('/')[1]);
+    return Number.isFinite(n) ? n : null;
+  }
+  _npePlatformStatsPromise = Promise.all([
+    fetch(SHARED_SB + '/indicators?select=id&limit=1', { headers: H }),
+    fetch(SHARED_SB + '/observations?select=obs_date&limit=1', { headers: H }),
+    fetch(SHARED_SB + '/observations?select=obs_date&order=obs_date.desc&limit=1', { headers: H }),
+  ]).then(function (resps) {
+    return Promise.all(resps.map(function (r) { return r.json().catch(function () { return []; }); }))
+      .then(function (bodies) {
+        var latestRow = bodies[2] && bodies[2][0];
+        return {
+          indicatorCount: total(resps[0]),
+          observationCount: total(resps[1]),
+          latestYear: latestRow ? Number(latestRow.obs_date.slice(0, 4)) : null,
+        };
+      });
+  });
+  return _npePlatformStatsPromise;
+}
+
+function npeApplyPlatformStats() {
+  npePlatformStats().then(function (stats) {
+    document.querySelectorAll('[data-npe-stat]').forEach(function (el) {
+      var v = stats[el.getAttribute('data-npe-stat')];
+      if (v != null) el.textContent = v.toLocaleString('en-US');
+    });
+  }).catch(function () { /* leave static fallback text in place on failure */ });
+}
+
+// Audit #37: "2020-2026" range labels were spelled out as static text
+// across a dozen pages -- correct today, but a time bomb that goes stale
+// every Jan 1st with no code change to blame. Pages now wrap just the
+// trailing year in <span class="npe-end-year">2026</span>; this fills it
+// in from the real clock so the label never needs touching again.
+function npeApplyEndYear() {
+  var year = String(new Date().getFullYear());
+  document.querySelectorAll('.npe-end-year').forEach(function (el) { el.textContent = year; });
 }
 
 function npeCategory(id) {
@@ -490,15 +649,41 @@ function npeCategory(id) {
   return 'Other';
 }
 
-/* Some CBN series are stored in scaled Naira but labelled just "NGN": the
-   monthly balance sheet is in NGN thousands, the annual series in NGN millions,
-   currency-in-circulation in NGN millions. These overrides return the multiplier
-   back to base Naira so values display honestly (and adaptively K/M/B/T). */
+/* Many CBN balance-sheet series are stored in scaled Naira (thousands or
+   millions). The DB's `indicators.unit` metadata mislabels ~29 of them as
+   plain "Naira"/"NGN" with no scale (audit #79) -- so they rendered 1000x
+   too small. The companion correction SQL
+   (project/database/corrections/2026-11-30_cbn_unit_labels.sql) fixes the
+   metadata to match main.py's curated units; the id set below is the
+   independent backstop (same design intent as before) so these render at
+   the right scale even before that SQL is applied. Every id was
+   magnitude-checked against real CBN balance-sheet figures
+   (#5/#40/#79/#111/#135). npeFormat converts to base Naira, then abbreviates
+   adaptively (K/M/B/T). */
+var NPE_NAIRA_THOUSANDS = {
+  cbn_bankers_deposits: 1, cbn_capital_subscribed: 1, cbn_convertible_currencies: 1,
+  cbn_currency_issued: 1, cbn_debt_service_payments: 1, cbn_fed_govt_securities: 1,
+  cbn_fixed_assets: 1, cbn_general_reserves: 1, cbn_gold: 1, cbn_govt_deposits: 1,
+  cbn_imf_gold_tranche: 1, cbn_instruments_outstanding: 1, cbn_int_payments_total: 1,
+  cbn_letters_of_credit: 1, cbn_other_assets: 1, cbn_other_deposits: 1,
+  cbn_other_liabilities: 1, cbn_other_reserves: 1, cbn_other_securities: 1,
+  cbn_rediscount_advances: 1, cbn_sdr_holdings: 1, cbn_total_assets: 1,
+  cbn_total_capitalization: 1, cbn_total_deposits: 1, cbn_total_direct_remittances: 1,
+  cbn_total_external_reserve: 1, cbn_total_liabilities: 1
+};
 function npeScale(id) {
-  if (/^cbn_annual/.test(id)) return { mul: 1e6 };                                   // NGN millions → Naira
-  if (/^(cbn_total|cbn_gold|cbn_govt|cbn_bankers|cbn_currency_issued)/.test(id)) return { mul: 1e3 }; // NGN thousands → Naira
+  if (/^cbn_annual/.test(id)) return { mul: 1e6 };                               // Naira millions → base Naira
+  if (NPE_NAIRA_THOUSANDS[id]) return { mul: 1e3 };                              // Naira thousands → base Naira (verified)
   if (id === 'currency_circulation_full' || id === 'currency_circulation') return { mul: 1e6 };
   return null;
+}
+
+// Base-Naira multiplier implied by a unit label (for correctly-labelled series).
+function npeUnitMul(unit) {
+  if (/thousand/i.test(unit)) return 1e3;
+  if (/million/i.test(unit)) return 1e6;
+  if (/billion/i.test(unit)) return 1e9;
+  return 1;
 }
 
 function npeAbbrev(v) {
@@ -510,21 +695,30 @@ function npeAbbrev(v) {
   return String(Math.round(v * 100) / 100);
 }
 
-/* Scale/unit-aware value formatter for any indicator. */
+/* Scale/unit-aware value formatter for any indicator. Non-money units are
+   handled first so an FX rate ("Naira per USD") is never treated as a
+   scaled amount; money in Naira is converted to base Naira (via the id
+   backstop or the unit label) and then abbreviated adaptively, which also
+   fixes the old "Naira Thousands" branch that always forced trillions
+   (#79/#111/#135). */
 function npeFormat(v, id, unit) {
   if (v == null || !isFinite(v)) return '—';
   unit = unit || '';
-  var sc = npeScale(id);
-  if (sc) return '₦' + npeAbbrev(v * sc.mul);
   if (/percent|%/i.test(unit)) return v.toFixed(2) + '%';
-  if (/per (usd|gbp|eur|[a-z]{3})|naira per/i.test(unit)) return '₦' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (/naira per|ngn per|per (usd|gbp|eur|cny|chf|zar|aed|sar|sdr|cfa|waua)/i.test(unit)) return '₦' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (/usd per barrel/i.test(unit)) return '$' + v.toFixed(2);
+  if (/barrel/i.test(unit)) return npeAbbrev(v);
   if (/usd billion/i.test(unit)) return '$' + v.toFixed(2) + 'B';
   if (/^usd$/i.test(unit)) return '$' + npeAbbrev(v);
   if (/count/i.test(unit)) return Math.round(v).toLocaleString('en-US');
-  if (/ngn billions|naira billions/i.test(unit)) return '₦' + (Math.abs(v) >= 1000 ? (v / 1000).toFixed(2) + 'T' : v.toFixed(1) + 'B');
-  if (/ngn millions|naira millions/i.test(unit)) return '₦' + (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'T' : (Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(2) + 'B' : v.toFixed(1) + 'M'));
-  if (/ngn thousands|naira thousands/i.test(unit)) return '₦' + (v / 1e9).toFixed(2) + 'T';
-  if (/ngn|naira/i.test(unit)) return '₦' + (Math.abs(v) < 1e6 ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : npeAbbrev(v));
+  if (/index/i.test(unit)) return v.toFixed(2);
+  var sc = npeScale(id);
+  if (sc || /naira|ngn/i.test(unit)) {
+    var mul = sc ? sc.mul : npeUnitMul(unit);
+    var scaled = v * mul;
+    if (mul === 1 && Math.abs(scaled) < 1e6) return '₦' + scaled.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    return '₦' + npeAbbrev(scaled);
+  }
   return npeAbbrev(v);
 }
 
@@ -536,7 +730,12 @@ function npeStats(series) {
   var vals = pts.map(function (d) { return d.value; });
   var mean = vals.reduce(function (a, b) { return a + b; }, 0) / n;
   var varSum = vals.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
-  var std = Math.sqrt(varSum / n);
+  // Audit #97: this divided by n (population variance); the API's own
+  // forecasting._variance() divides by n-1 (sample variance) -- the same
+  // series' std dev differed depending on which surface you asked. n-1
+  // matches the API (treats the observed history as a sample, not the
+  // full population of possible values), with the same n<2 guard.
+  var std = n > 1 ? Math.sqrt(varSum / (n - 1)) : 0;
   var minI = 0, maxI = 0;
   vals.forEach(function (v, i) { if (v < vals[minI]) minI = i; if (v > vals[maxI]) maxI = i; });
   var xm = (n - 1) / 2, num = 0, den = 0;
@@ -544,8 +743,22 @@ function npeStats(series) {
   var slope = den ? num / den : 0, intercept = mean - slope * xm;
   var trendCorr = (den && varSum) ? num / Math.sqrt(den * varSum) : 0;
   var latest = pts[n - 1], prev = n > 1 ? pts[n - 2] : null;
-  var pyKey = (parseInt(latest.obs_date.slice(0, 4)) - 1) + latest.obs_date.slice(4);
-  var py = pts.find(function (d) { return d.obs_date === pyKey; });
+  // Audit #99: an exact string match on "year-1" + the rest of the date
+  // went empty for any series without an observation on that literal day
+  // -- daily series skip weekends/holidays, so the date a year ago often
+  // isn't a trading day at all. Use the nearest observation within a week
+  // instead (same fix as main.py's analytics_for, audit #41): still "one
+  // year ago", narrower than a monthly series' own ~30-day spacing so it
+  // can't accidentally match an adjacent month. new Date() normalizes an
+  // out-of-range day (e.g. Feb 29 in a non-leap target year) on its own,
+  // so no separate leap-day handling is needed here.
+  var latestD = new Date(latest.obs_date + 'T00:00:00Z');
+  var pyTarget = new Date(Date.UTC(latestD.getUTCFullYear() - 1, latestD.getUTCMonth(), latestD.getUTCDate()));
+  var py = null, pyDiff = Infinity;
+  pts.forEach(function (d) {
+    var diff = Math.abs(new Date(d.obs_date + 'T00:00:00Z') - pyTarget) / 86400000;
+    if (diff <= 7 && diff < pyDiff) { py = d; pyDiff = diff; }
+  });
   return {
     n: n, pts: pts, vals: vals, mean: mean, std: std, slope: slope, intercept: intercept, trendCorr: trendCorr,
     latest: latest, prev: prev,
@@ -556,12 +769,25 @@ function npeStats(series) {
   };
 }
 
-/* ─── Forecasting: additive Holt-Winters with 95% prediction intervals ───
+/* ─── Forecasting: additive Holt-Winters with an approximate 95% band ───
    A faithful JS port of forecasting.py so the dashboard forecasts client-side
    (works offline), while the API serves the same method to programs. Smoothing
    constants are grid-searched to minimise in-sample error; short series fall
-   back to Holt's linear trend. Every parameter is reported — no black box. */
+   back to Holt's linear trend. Every parameter is reported — no black box.
+   The band (audit #44) widens with sqrt(horizon) off the one-step residual
+   std error -- a reasonable, commonly-used heuristic, but not the exact
+   Holt-Winters multi-step forecast-error-variance formula (which depends
+   recursively on alpha/beta/gamma), so it's labelled "approximate" in the
+   UI rather than asserted as a rigorously derived prediction interval. */
 function npeSeasonLen(freq) { return { daily: 7, monthly: 12, quarterly: 4, weekly: 52 }[freq] || 0; }
+
+// Damped-trend factor (audit #95): see the matching PHI constant and
+// comment in forecasting.py -- plain Holt-Winters adds the full fitted
+// trend again at every future step, so a strong recent trend runs away
+// linearly forever. A single fixed value, not grid-searched (same reason
+// as the Python port: the existing alpha/beta/gamma grid search is
+// already a documented CPU cost concern, #8).
+var NPE_HW_PHI = 0.98;
 
 function npeForecast(series, periods, freq) {
   var pts = series.filter(function (d) { return d.value != null && isFinite(d.value); });
@@ -570,6 +796,7 @@ function npeForecast(series, periods, freq) {
   if (n < 3) return null;
   var m = npeSeasonLen(freq) || 0;
   var useSeason = !!(m && n >= 2 * m);
+  var phi = NPE_HW_PHI;
   function run(a, b, g, mm) {
     var level, trend, season = [];
     if (mm) {
@@ -579,13 +806,13 @@ function npeForecast(series, periods, freq) {
     } else { level = vals[0]; trend = n > 1 ? vals[1] - vals[0] : 0; }
     var err = 0;
     for (var t = 0; t < n; t++) {
-      var s = mm ? season[t % mm] : 0, f = level + trend + s, y = vals[t];
+      var s = mm ? season[t % mm] : 0, f = level + phi * trend + s, y = vals[t];
       err += (y - f) * (y - f);
       if (mm) {
-        var nl = a * (y - s) + (1 - a) * (level + trend);
-        var nt = b * (nl - level) + (1 - b) * trend;
+        var nl = a * (y - s) + (1 - a) * (level + phi * trend);
+        var nt = b * (nl - level) + (1 - b) * phi * trend;
         season[t % mm] = g * (y - nl) + (1 - g) * s; level = nl; trend = nt;
-      } else { var nl2 = a * y + (1 - a) * (level + trend); trend = b * (nl2 - level) + (1 - b) * trend; level = nl2; }
+      } else { var nl2 = a * y + (1 - a) * (level + phi * trend); trend = b * (nl2 - level) + (1 - b) * phi * trend; level = nl2; }
     }
     return { err: err, level: level, trend: trend, season: season, mm: mm };
   }
@@ -602,7 +829,9 @@ function npeForecast(series, periods, freq) {
   var fp = periods || 6;
   for (var h = 1; h <= fp; h++) {
     var s = best.mm ? best.season[(n + h - 1) % best.mm] : 0;
-    var point = best.level + h * best.trend + s, band = z * sd * Math.sqrt(h);
+    // Damped trend: sum of phi^1..phi^h, not a plain h*trend.
+    var trendContribution = best.trend * phi * (1 - Math.pow(phi, h)) / (1 - phi);
+    var point = best.level + trendContribution + s, band = z * sd * Math.sqrt(h);
     out.push({ step: h, value: point, lower: point - band, upper: point + band });
   }
   return {
@@ -920,12 +1149,19 @@ function attachChartTools(canvasId, opts) {
   });
 
   mkBtn('” Cite', 'Copy an APA-style citation for this data', function () {
+    // Audit #131: this used to credit CBN/NBS as the "author" of a [Data
+    // set] published in the CURRENT year at NPEDATA's own URL -- wrong on
+    // both counts. CBN/NBS/World Bank publish the underlying figures on
+    // their own schedule, not "this year" at npedata's url; NPEDATA
+    // compiles/aggregates them. Attribute each party to what it actually
+    // did, and don't assert a publication year this tool has no real data
+    // for (that needs a per-observation date no caller passes in yet).
     var now = new Date();
     var retrieved = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     var org = NPE_SOURCE_ORGS[opts.source] || opts.source || 'Central Bank of Nigeria / National Bureau of Statistics';
-    var cite = org + '. (' + now.getFullYear() + '). ' + (opts.name || 'Nigerian economic data') +
-      ' [Data set]. NPEDATA — Nigerian Public Economic Data Aggregation and Analytics Platform. ' +
-      'Retrieved ' + retrieved + ', from ' + window.location.href.split('?')[0];
+    var cite = 'NPEDATA — Nigerian Public Economic Data Aggregation and Analytics Platform. ' +
+      (opts.name || 'Nigerian economic data') + ' [Data set, compiled from ' + org + ']. ' +
+      'Original data published by ' + org + '; retrieved ' + retrieved + ' from ' + window.location.href.split('?')[0];
     npeCopy(cite, 'APA citation copied to clipboard');
   });
 
@@ -933,6 +1169,21 @@ function attachChartTools(canvasId, opts) {
   if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(bar, anchor.nextSibling);
   else card.appendChild(bar);
 }
+
+/* Every page's "To" date filter (flt-end / pearson-end / bf-to) ships with a
+ * hardcoded value="2026-12-31" in its HTML (#37: it breaks in Jan 2027 --
+ * clicking Apply with the untouched default would silently cap every query
+ * at that date forever, hiding all newer data). Reset any date input still
+ * holding that stale placeholder to today's real date before the user can
+ * interact with it. Runs before the ?from=/?to= restore below, which still
+ * wins if a shared link is present. */
+(function () {
+  var STALE_DEFAULT = '2026-12-31';
+  var today = new Date().toISOString().slice(0, 10);
+  document.querySelectorAll('input[type="date"]').forEach(function (input) {
+    if (input.value === STALE_DEFAULT) input.value = today;
+  });
+})();
 
 /* Restore a shared view: ?from=&to= set the date filter, ?view=analyst flips the dial. */
 (function () {
@@ -958,7 +1209,13 @@ function attachChartTools(canvasId, opts) {
 var NPE_EVENTS = [
   { date: '2020-04', label: 'COVID-19', color: '#e05252' },
   { date: '2023-01', label: 'Naira redesign', color: '#B39DDB' },
-  { date: '2023-06', label: 'FX reform', color: '#008751' }
+  { date: '2023-05', label: 'Fuel subsidy removed', color: '#F4A017' },
+  { date: '2023-06', label: 'FX reform', color: '#008751' },
+  // Audit #132: a methodology break, not a one-off event -- NBS rebased
+  // the CPI to base year 2024, first released Feb 2025. Figures before
+  // and after this date are not directly comparable (see #15/#16).
+  { date: '2025-02', label: 'CPI rebased (new base year)', color: '#4a9eff' },
+  { date: '2025-07', label: 'GDP rebasing (2019 base)', color: '#F5A623' }
 ];
 /* Returns Chart.js annotation objects for every registry event that falls
    inside the plotted dates (ISO strings, ascending). */
@@ -992,7 +1249,7 @@ function attachEventToggle(canvasId) {
   if (!bar || bar.querySelector('.evt-chip')) return;
   var btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'range-chip evt-chip active';
-  btn.textContent = '⚑ Events'; btn.title = 'Toggle event markers (COVID-19, FX reform, Naira redesign)';
+  btn.textContent = '⚑ Events'; btn.title = 'Toggle event markers (COVID-19, Naira redesign, fuel subsidy removal, FX reform, CPI rebasing)';
   btn.addEventListener('click', function () {
     var anns = chart.options.plugins.annotation.annotations || {};
     var on = btn.classList.toggle('active');
@@ -1133,4 +1390,6 @@ function attachEventToggle(canvasId) {
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+
+  npeApplyEndYear();
 })();

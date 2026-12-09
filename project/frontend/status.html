@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -67,6 +67,7 @@
     <p class="chart-context">The dashboard is deployed to two independent static hosts so a single provider's outage (like the GitHub Pages connectivity issue on 26 June 2026) doesn't take the whole site down.</p>
     <div class="status-row" id="row-ghpages"><span class="status-dot status-pending" id="dot-ghpages"></span><div><div class="status-name">GitHub Pages (primary)</div><div class="status-detail" id="detail-ghpages">Checking… · <a href="https://antd-cr7.github.io/nigerian-dashboard/" style="color:var(--green-text);">antd-cr7.github.io/nigerian-dashboard</a></div></div></div>
     <div class="status-row" id="row-cfpages"><span class="status-dot status-pending" id="dot-cfpages"></span><div><div class="status-name">Cloudflare Pages (mirror)</div><div class="status-detail" id="detail-cfpages">Checking… · <a href="https://npedata.pages.dev/" style="color:var(--green-text);">npedata.pages.dev</a></div></div></div>
+    <div class="status-row" id="row-netlify"><span class="status-dot status-pending" id="dot-netlify"></span><div><div class="status-name">Netlify (mirror)</div><div class="status-detail" id="detail-netlify">Checking… · <a href="https://boisterous-unicorn-f91b6b.netlify.app/" style="color:var(--green-text);">boisterous-unicorn-f91b6b.netlify.app</a></div></div></div>
     <div class="source-note">Both hosts deploy the same static files from the GitHub repository.</div>
   </div>
 
@@ -78,7 +79,7 @@
 
 </div></main>
 <div class="footer-wave-wrap"><svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0,30 C360,58 1080,2 1440,30 L1440,60 L0,60 Z" fill="#050509"/></svg></div>
-<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Caleb University FYP 2026</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html" class="active">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div></footer>
+<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html" class="active">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div></footer>
 <script>
 const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
@@ -110,13 +111,33 @@ async function checkApi(){
     document.getElementById('detail-api').textContent='Unreachable — '+err.message+' (Render free tier may be cold-starting; try reloading in ~30s)';
   }
 }
-async function checkMirror(url,dotId,detailId,linkLabel){
+async function checkMirror(url,dotId,detailId,linkLabel,corsSupported){
+  // Audit #129: a no-cors probe always resolves successfully for any
+  // reachable server regardless of HTTP status -- an opaque response
+  // can't be inspected, so this could only ever detect "completely
+  // unreachable", never a broken/misconfigured deploy serving errors
+  // or wrong content. Where the real HTTP status CAN be read (same-
+  // origin, or a host with CORS enabled on /health.json -- Netlify and
+  // Cloudflare Pages both support custom headers, see _headers/
+  // netlify.toml), do a real fetch and check r.ok. GitHub Pages cannot
+  // set custom response headers at all (confirmed live), so a genuine
+  // cross-origin check of it is impossible; that path is labelled
+  // honestly as "reachable" rather than claimed as a full health check.
   const t0=performance.now();
+  const sameOrigin=(()=>{try{return new URL(url).origin===window.location.origin;}catch(e){return false;}})();
   try{
-    await fetch(url,{mode:'no-cors',cache:'no-store'});
-    const ms=Math.round(performance.now()-t0);
-    setDot(dotId,'status-up');
-    document.getElementById(detailId).innerHTML=`Online · responded in ${ms}ms · <a href="${url}" style="color:var(--green-text);">${linkLabel}</a>`;
+    if(sameOrigin||corsSupported){
+      const r=await fetch(url+'health.json',{cache:'no-store'});
+      const ms=Math.round(performance.now()-t0);
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      setDot(dotId,'status-up');
+      document.getElementById(detailId).innerHTML=`Online · responded in ${ms}ms · <a href="${url}" style="color:var(--green-text);">${linkLabel}</a>`;
+    }else{
+      await fetch(url,{mode:'no-cors',cache:'no-store'});
+      const ms=Math.round(performance.now()-t0);
+      setDot(dotId,'status-amber');
+      document.getElementById(detailId).innerHTML=`Reachable (no CORS support on this host, so HTTP status can't be checked) · ${ms}ms · <a href="${url}" style="color:var(--green-text);">${linkLabel}</a>`;
+    }
   }catch(err){
     setDot(dotId,'status-down');
     document.getElementById(detailId).innerHTML=`Unreachable — ${err.message} · <a href="${url}" style="color:var(--green-text);">${linkLabel}</a>`;
@@ -139,8 +160,9 @@ async function freshness(){
 }
 checkSupabase();
 checkApi();
-checkMirror('https://antd-cr7.github.io/nigerian-dashboard/','dot-ghpages','detail-ghpages','antd-cr7.github.io/nigerian-dashboard');
-checkMirror('https://npedata.pages.dev/','dot-cfpages','detail-cfpages','npedata.pages.dev');
+checkMirror('https://antd-cr7.github.io/nigerian-dashboard/','dot-ghpages','detail-ghpages','antd-cr7.github.io/nigerian-dashboard',false);
+checkMirror('https://npedata.pages.dev/','dot-cfpages','detail-cfpages','npedata.pages.dev',true);
+checkMirror('https://boisterous-unicorn-f91b6b.netlify.app/','dot-netlify','detail-netlify','boisterous-unicorn-f91b6b.netlify.app',true);
 freshness();
 </script>
 <script src="shared.js"></script>

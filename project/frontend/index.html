@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -29,10 +29,10 @@
 <title>NPEDATA — Nigerian Public Economic Data Aggregation and Analytics Platform</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=IBM+Plex+Mono:wght@300;400;500&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3"></script>
-<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js" integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js" integrity="sha384-3N9GHhCtN3CQef6tNfqgZlv7sQLYIkcChN+uaTZ7xVdzKYp/SjBNPxa92+hM7EAY" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js" integrity="sha384-Cs3dgUx6+jDxxuqHvVH8Onpyj2LF1gKZurLDlhqzuJmUqVYMJ0THTWpxK5Z086Zm" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js" integrity="sha384-zPzbVRXfR492Sd5D+HydTYCxxgHAfgVO8KERbLlpeH5unsmbAEXrscGUUqLZG9BM" crossorigin="anonymous"></script>
 </head>
 <body>
 
@@ -221,7 +221,7 @@
         <div class="pipe-head"><span class="pipe-node">1</span><span class="pipe-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/><path d="M12 4v9"/><path d="M8 9l4 4 4-4"/></svg></span></div>
         <div class="pipe-title">Collect</div>
         <div class="pipe-desc">Primary data gathered from official CBN, NBS and World Bank reports.</div>
-        <div class="pipe-stat">3 sources</div>
+        <div class="pipe-stat">7 sources</div>
       </div>
       <div class="pipe-step reveal">
         <div class="pipe-head"><span class="pipe-node">2</span><span class="pipe-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span></div>
@@ -239,7 +239,7 @@
         <div class="pipe-head"><span class="pipe-node">4</span><span class="pipe-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg></span></div>
         <div class="pipe-title">Store</div>
         <div class="pipe-desc">Loaded into a relational PostgreSQL database with a no-duplicate constraint.</div>
-        <div class="pipe-stat">12,100 records</div>
+        <div class="pipe-stat"><span data-npe-stat="observationCount">12,100</span> records</div>
       </div>
       <div class="pipe-step reveal">
         <div class="pipe-head"><span class="pipe-node">5</span><span class="pipe-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v14h16"/><path d="M7 14l3-4 3 2 4-6"/></svg></span></div>
@@ -251,13 +251,13 @@
         <div class="pipe-head"><span class="pipe-node">6</span><span class="pipe-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-4 4 4 4"/><path d="M15 8l4 4-4 4"/></svg></span></div>
         <div class="pipe-title">Open API</div>
         <div class="pipe-desc">Exposed as a free REST API — HATEOAS Level 3, no auth — where the sources have none.</div>
-        <div class="pipe-stat">15 endpoints</div>
+        <div class="pipe-stat">26 endpoints</div>
       </div>
       <div class="pipe-step is-output reveal">
         <div class="pipe-head"><span class="pipe-node">7</span><span class="pipe-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 16v-3"/><path d="M12 16v-5"/><path d="M16 16v-2"/></svg></span></div>
         <div class="pipe-title">Present</div>
         <div class="pipe-desc">Interactive charts, sortable tables, comparison tool and CSV downloads.</div>
-        <div class="pipe-stat">122 indicators</div>
+        <div class="pipe-stat"><span data-npe-stat="indicatorCount">122</span> indicators</div>
       </div>
     </div>
     <p class="pipeline-footnote reveal">Collection is currently manual — most Nigerian agencies publish no API — and the architecture is built to support automated ETL as that changes.</p>
@@ -268,7 +268,7 @@
 <section class="section" style="background:var(--black);padding-top:64px;padding-bottom:48px;">
   <div style="max-width:1280px;margin:0 auto;padding:0 clamp(20px,5vw,64px);">
     <div class="insight-card reveal">
-      <div class="insight-label">Key Insight — 2020–2026</div>
+      <div class="insight-label">Key Insight — 2020–<span class="npe-end-year">2026</span></div>
       <p>Nigeria's economy contracted in 2020 (COVID-19), recovered through 2021–2022, then faced surging inflation and a dramatic Naira depreciation following the June 2023 FX unification reform. The CBN responded with aggressive MPR hikes from 11.5% to 27.5% between 2022 and 2024.</p>
     </div>
   </div>
@@ -277,7 +277,7 @@
 <!-- ─── HORIZONTAL TIMELINE STRIP ─── -->
 <div class="h-timeline-section">
   <div class="h-timeline-inner">
-    <h2 class="h-timeline-heading reveal">Nigeria's Economic Story — <span>2020 to 2026</span></h2>
+    <h2 class="h-timeline-heading reveal">Nigeria's Economic Story — <span>2020 to <span class="npe-end-year">2026</span></span></h2>
     <div class="h-timeline-track">
       <div class="h-tl-item reveal">
         <div class="h-tl-dot"></div>
@@ -372,7 +372,7 @@
       <a href="data_sources.html" class="explore-card reveal">
         <div class="explore-icon" style="background:rgba(0,200,150,0.15);">🗺️</div>
         <div class="explore-title">The Aggregation at a Glance</div>
-        <div class="explore-desc">Every one of the 122 indicators, every year from 1960 to 2026, in one live coverage heatmap — plus exactly which CBN, NBS and World Bank dataset backs each figure on this site.</div>
+        <div class="explore-desc">Every one of the <span data-npe-stat="indicatorCount">122</span> indicators, every year from 1960 to <span data-npe-stat="latestYear">2026</span>, in one live coverage heatmap — plus exactly which CBN, NBS and World Bank dataset backs each figure on this site.</div>
         <div class="explore-link">See the whole dataset →</div>
       </a>
     </div>
@@ -386,17 +386,17 @@
     <h2 class="section-title reveal" style="margin-bottom:12px;">When the Naira fell, inflation followed</h2>
     <p class="pearson-subtitle reveal">After the June 2023 FX reform, the Naira and consumer prices climbed almost in lockstep — a Pearson correlation of <strong>r = 0.96</strong> across 2023–2024 (a still-strong 0.70 over the full 2020–2026 period).</p>
     <div class="chart-card reveal">
-      <div class="chart-card-title">Two stories, one timeline — 2020 to 2026</div>
+      <div class="chart-card-title">Two stories, one timeline — 2020 to <span class="npe-end-year">2026</span></div>
       <p class="chart-context">Shown as two aligned panels, each on its own scale — deliberately <em>not</em> forced onto one shared axis, which would distort the comparison. Read them top to bottom: as the Naira weakened (lower panel), inflation rose (upper panel).</p>
       <div class="sm-panel">
         <div class="sm-panel-head"><span class="sm-dot" style="background:#F4A017"></span>Headline inflation — % year-on-year</div>
-        <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-infp">Loading…</div><canvas id="chart-infpanel" style="display:none"></canvas></div>
+        <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-infp">Loading…</div><canvas id="chart-infpanel" style="display:none" aria-label="Inflation panel chart" role="img"></canvas></div>
       </div>
       <div class="sm-panel">
         <div class="sm-panel-head"><span class="sm-dot" style="background:#4a9eff"></span>Exchange rate — ₦ per US$ <span class="sm-hint">· higher = weaker Naira</span></div>
-        <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-fxp">Loading…</div><canvas id="chart-fxpanel" style="display:none"></canvas></div>
+        <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-fxp">Loading…</div><canvas id="chart-fxpanel" style="display:none" aria-label="Exchange rate panel chart" role="img"></canvas></div>
       </div>
-      <div class="source-note">Source: NBS (inflation) · CBN (exchange rate) · Monthly, 2020–2026 · Dashed markers show the COVID-19 shock and the June 2023 FX reform.</div>
+      <div class="source-note">Source: NBS (inflation) · CBN (exchange rate) · Monthly, 2020–<span class="npe-end-year">2026</span> · Dashed markers show the COVID-19 shock and the June 2023 FX reform.</div>
     </div>
     <div class="mini-grid reveal">
       <div class="chart-card">
@@ -404,7 +404,7 @@
         <p class="chart-context" style="font-size:0.75rem;margin-bottom:12px;">COVID-19 contraction (-6.10%, Q2 2020) to recovery (3.97%, Q4 2024).</p>
         <div class="chart-wrap-sm">
           <div class="chart-loading" id="loading-gdp">Loading…</div>
-          <canvas id="chart-gdp" style="display:none"></canvas>
+          <canvas id="chart-gdp" style="display:none" aria-label="GDP growth rate chart" role="img"></canvas>
         </div>
       </div>
       <div class="chart-card">
@@ -412,7 +412,7 @@
         <p class="chart-context" style="font-size:0.75rem;margin-bottom:12px;">Peaked at 34.80% in December 2024 — the highest since the 1990s.</p>
         <div class="chart-wrap-sm">
           <div class="chart-loading" id="loading-inf">Loading…</div>
-          <canvas id="chart-inf" style="display:none"></canvas>
+          <canvas id="chart-inf" style="display:none" aria-label="Inflation rate chart" role="img"></canvas>
         </div>
         <button class="btn-chart-reset" id="reset-inf">↺ Reset Zoom</button>
       </div>
@@ -421,7 +421,7 @@
         <p class="chart-context" style="font-size:0.75rem;margin-bottom:12px;">Lost over 70% of its value between May 2023 and January 2024.</p>
         <div class="chart-wrap-sm">
           <div class="chart-loading" id="loading-fx">Loading…</div>
-          <canvas id="chart-fx" style="display:none"></canvas>
+          <canvas id="chart-fx" style="display:none" aria-label="Exchange rate chart" role="img"></canvas>
         </div>
         <button class="btn-chart-reset" id="reset-fx">↺ Reset Zoom</button>
       </div>
@@ -430,7 +430,7 @@
         <p class="chart-context" style="font-size:0.75rem;margin-bottom:12px;">Raised from 11.5% to 27.5% between 2022 and 2024 to fight inflation.</p>
         <div class="chart-wrap-sm">
           <div class="chart-loading" id="loading-mpr">Loading…</div>
-          <canvas id="chart-mpr" style="display:none"></canvas>
+          <canvas id="chart-mpr" style="display:none" aria-label="Monetary Policy Rate chart" role="img"></canvas>
         </div>
         <button class="btn-chart-reset" id="reset-mpr">↺ Reset Zoom</button>
       </div>
@@ -460,7 +460,7 @@
         </section>
         <section class="ops-panel">
           <label>Status</label>
-          <strong class="inline-status" id="chart-filter-status">2020–2026 dataset loaded</strong>
+          <strong class="inline-status" id="chart-filter-status">2020–<span class="npe-end-year">2026</span> dataset loaded</strong>
         </section>
       </div>
     </div>
@@ -498,7 +498,7 @@
       </div>
       <div class="chart-wrap-sm" style="margin-top:16px;">
         <div class="chart-loading" id="loading-forecast">Loading…</div>
-        <canvas id="chart-forecast" style="display:none"></canvas>
+        <canvas id="chart-forecast" style="display:none" aria-label="Forecast chart for the selected indicator" role="img"></canvas>
       </div>
     </div>
 
@@ -535,13 +535,12 @@
     </div>
     <div>
       <h2>Project</h2>
-      <p>Caleb University FYP 2026</p>
-      <p>Computer Science · COSIS</p>
-      <a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a>
+      <p>Open-source, built by one developer.</p>
+      <a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a><a href="privacy.html">Privacy</a>
     </div>
   </div>
   <div class="footer-bottom">
-    <span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span>
+    <span>© 2026 Taoheed Abdulmanan Olaosebikan</span>
     <span>Data: CBN · NBS · World Bank</span>
   </div>
 </footer>
@@ -552,8 +551,8 @@ const SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
 const H   = { apikey: KEY, Authorization: 'Bearer ' + KEY };
 async function sb(indicator, extra) {
-  const r = await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, { headers: H });
-  return (await r.json()).map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
+  const rows = await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, H);
+  return rows.map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
 }
 
 function fmt(d) {
@@ -668,7 +667,7 @@ function drawHeroLine(fx) {
   setTimeout(function () { svg.classList.add('done'); }, 2500);
 }
 
-async function loadData(start = '2020-01-01', end = '2026-12-31') {
+async function loadData(start = '2020-01-01', end = npeTodayISO()) {
  try {
   const df = `&obs_date=gte.${start}&obs_date=lte.${end}`;
   const [gdp, inf, fx, mpr, resData] = await Promise.all([
@@ -748,6 +747,48 @@ async function loadData(start = '2020-01-01', end = '2026-12-31') {
     if (typeof attachEndLabels === 'function') attachEndLabels(canvasId, fmtFn);
     return chart;
   }
+  // Audit #87: this subtitle used to hardcode "r = 0.96" / "0.70" --
+  // numbers that drifted out of date as new inflation/exchange_rate data
+  // came in, and disagreed with the Pearson r computed elsewhere on the
+  // site (#46/#87's root complaint: one statistic, published under three
+  // different values). Computed live from the same inf/fx arrays this
+  // section already fetched, using the same "average exchange_rate into
+  // one value per month first" fix as /api/v1/analytics (#46) so this
+  // number is calculated the same way everywhere.
+  (function () {
+    var fxByMonth = {};
+    fx.forEach(function (d) {
+      var mo = d.obs_date.slice(0, 7);
+      (fxByMonth[mo] = fxByMonth[mo] || []).push(d.value);
+    });
+    var fxMonthly = {};
+    Object.keys(fxByMonth).forEach(function (mo) {
+      var vals = fxByMonth[mo];
+      fxMonthly[mo] = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+    });
+    function monthlyR(minMonth, maxMonth) {
+      var xs = [], ys = [];
+      inf.forEach(function (d) {
+        var mo = d.obs_date.slice(0, 7);
+        if (mo in fxMonthly && mo >= minMonth && (!maxMonth || mo <= maxMonth)) {
+          xs.push(d.value); ys.push(fxMonthly[mo]);
+        }
+      });
+      return xs.length > 1 ? npePearsonArr(xs, ys) : null;
+    }
+    var rFull = monthlyR('2020-01', null);
+    var rReform = monthlyR('2023-06', '2024-12');
+    if (rFull != null && rReform != null) {
+      // Same strength thresholds already used by main.py's /api/v1/analytics
+      // and compare.html (|r|>0.8 strong, >0.5 moderate, else weak).
+      var absFull = Math.abs(rFull);
+      var fullStrength = absFull > 0.8 ? 'strong' : absFull > 0.5 ? 'moderate' : 'weak';
+      document.querySelector('.pearson-subtitle').innerHTML =
+        'After the June 2023 FX reform, the Naira and consumer prices climbed almost in lockstep — a Pearson correlation of <strong>r = ' +
+        rReform.toFixed(2) + '</strong> across 2023–2024 (a ' + fullStrength + ' ' +
+        rFull.toFixed(2) + ' over the full 2020–2026 period).';
+    }
+  })();
   window.chartInfPanel = panelChart('chart-infpanel', 'loading-infp', inf, '#F4A017', 'rgba(244,160,23,0.12)', v => v.toFixed(1) + '%', '%');
   window.chartFxPanel  = panelChart('chart-fxpanel',  'loading-fxp',  fx,  '#4a9eff', 'rgba(74,158,255,0.12)', v => '₦' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }), 'NGN');
   if (typeof attachAnalystStats === 'function') {
@@ -830,19 +871,23 @@ async function loadAnalytics() {
 }
 
 async function loadCoverage() {
+  // Audit #57: the old fallback was the string '12,100' (with a comma), so
+  // Number(fallback).toLocaleString() rendered the literal text "NaN"
+  // whenever the API didn't return a parseable count. Show "—" instead of
+  // a fabricated number when the real total isn't available.
   try {
     const r = await fetch(`${SB}/observations?select=count`, { headers: { ...H, Prefer: 'count=exact' } });
-    const total = r.headers.get('content-range')?.split('/')?.[1] || '12,100';
-    document.getElementById('coverage-total').textContent = Number(total).toLocaleString();
-    document.getElementById('coverage-indicators').textContent = '122';
-    document.getElementById('coverage-sources').textContent = 'CBN, NBS, WB';
-    document.getElementById('coverage-window').textContent = '1960 – Apr 2026';
+    const raw = r.headers.get('content-range')?.split('/')?.[1];
+    const total = raw && raw !== '*' ? Number(raw) : null;
+    document.getElementById('coverage-total').textContent = Number.isFinite(total) ? total.toLocaleString() : '—';
   } catch (err) {
-    document.getElementById('coverage-total').textContent = '12,100';
-    document.getElementById('coverage-indicators').textContent = '122';
-    document.getElementById('coverage-sources').textContent = 'CBN, NBS, WB';
-    document.getElementById('coverage-window').textContent = '1960 – Apr 2026';
+    document.getElementById('coverage-total').textContent = '—';
   }
+  // coverage-indicators/sources/window: static summary figures, not yet
+  // computed live (audit #58 -- a separate, larger task than this NaN fix).
+  document.getElementById('coverage-indicators').textContent = '122';
+  document.getElementById('coverage-sources').textContent = 'CBN, NBS, WB';
+  document.getElementById('coverage-window').textContent = '1960 – Apr 2026';
 }
 
 document.getElementById('refresh-analytics').addEventListener('click', loadAnalytics);
@@ -962,6 +1007,7 @@ document.addEventListener('DOMContentLoaded', initAnalyticsPanel);
 })();
 </script>
 <script src="shared.js"></script>
+<script>npeApplyPlatformStats();</script>
 
 </body>
 </html>

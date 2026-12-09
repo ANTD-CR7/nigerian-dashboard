@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -63,7 +63,7 @@
 
   <div class="chart-card reveal">
     <div class="chart-card-title">📈 Forecasts with a confidence band</div>
-    <p class="chart-context">Every indicator profile now projects the next few periods with a Holt-Winters forecast and a shaded <strong>95% prediction interval</strong> — an honest range, not a single confident line. It even reports the model's own parameters.</p>
+    <p class="chart-context">Every indicator profile now projects the next few periods with a Holt-Winters forecast and a shaded <strong>approximate 95% range</strong> — a heuristic uncertainty band, not a single confident line. It even reports the model's own parameters.</p>
     <a href="analytics.html#profile-card" class="btn-try" style="display:inline-block;text-decoration:none;">Try it on Analytics →</a>
   </div>
 
@@ -106,7 +106,7 @@ api.leadlag("exchange_rate", "inflation")   # does FX lead inflation?</pre>
       <table class="data-table">
         <thead><tr><th>Endpoint</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>/api/v1/forecast/{id}</code></td><td>Holt-Winters forecast with 95% prediction intervals</td></tr>
+          <tr><td><code>/api/v1/forecast/{id}</code></td><td>Holt-Winters forecast with an approximate 95% range</td></tr>
           <tr><td><code>/api/v1/decompose/{id}</code></td><td>Trend / seasonal / residual decomposition</td></tr>
           <tr><td><code>/api/v1/leadlag</code></td><td>Lead/lag cross-correlation between two indicators</td></tr>
           <tr><td><code>/api/v1/ask</code></td><td>Grounded natural-language question answering</td></tr>
@@ -134,6 +134,6 @@ api.leadlag("exchange_rate", "inflation")   # does FX lead inflation?</pre>
   </div>
 
 </div></main>
-<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Caleb University FYP 2026</p><p>Computer Science · COSIS</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div></footer>
+<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div></footer>
 <script src="shared.js"></script>
 </body></html>

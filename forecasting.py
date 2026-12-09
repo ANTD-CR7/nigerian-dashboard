@@ -1,7 +1,6 @@
 # NPEDATA - Forecasting and time-series analytics engine.
 #
-# Copyright 2026 Taoheed Abdulmanan Olaosebikan (Matric 22/10267,
-# Computer Science, Caleb University, Lagos). Apache-2.0; see LICENSE/NOTICE.
+# Copyright 2026 Taoheed Abdulmanan Olaosebikan. Apache-2.0; see LICENSE/NOTICE.
 # Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966
 #
 # Pure-Python (no numpy/statsmodels) so it stays transparent, auditable and
@@ -11,9 +10,21 @@
 from __future__ import annotations
 
 import math
-from typing import Optional
 
 Z_95 = 1.959963984540054  # two-sided 95% normal quantile
+
+# Damped-trend factor (audit #95): plain Holt-Winters adds the full fitted
+# trend again at every future step, so a strong recent trend runs away
+# linearly forever -- a well-known failure mode (Gardner & McKenzie's
+# damped-trend method is the standard fix). A single fixed, conservative
+# value is used rather than grid-searching it too: the existing
+# alpha/beta/gamma grid search is already a documented CPU cost concern
+# (#8, 729 combinations per call); adding a phi dimension would multiply
+# that further for comparatively little benefit over one reasonable
+# literature default. 0.98 is light damping -- barely visible over the
+# platform's typical 3-6 period forecast horizon, but it stops a longer
+# horizon from extrapolating a trend indefinitely.
+PHI = 0.98
 
 
 def _mean(xs):
@@ -34,8 +45,13 @@ def season_length_for(frequency: str) -> int:
 #  Holt-Winters exponential smoothing (additive), with a coarse grid search   #
 #  over the smoothing constants and normal-approximation prediction bands.    #
 # --------------------------------------------------------------------------- #
-def _hw_run(values, alpha, beta, gamma, m):
-    """One additive Holt-Winters pass. Returns (fitted, level, trend, season)."""
+def _hw_run(values, alpha, beta, gamma, m, phi=1.0):
+    """One additive Holt-Winters pass. Returns (fitted, level, trend, season).
+
+    phi is the damped-trend factor (Gardner & McKenzie): phi=1.0 is plain,
+    undamped Holt-Winters (every future period gets the full trend added
+    again, so a strong recent trend runs away linearly forever); phi<1.0
+    shrinks the trend's contribution at each further step (audit #95)."""
     n = len(values)
     if m and n >= 2 * m:
         level = _mean(values[:m])
@@ -51,22 +67,22 @@ def _hw_run(values, alpha, beta, gamma, m):
     fitted = []
     for t in range(n):
         s = season[t % m] if m else 0.0
-        fitted.append(level + trend + s)
+        fitted.append(level + phi * trend + s)
         y = values[t]
         if m:
-            new_level = alpha * (y - s) + (1 - alpha) * (level + trend)
-            new_trend = beta * (new_level - level) + (1 - beta) * trend
+            new_level = alpha * (y - s) + (1 - alpha) * (level + phi * trend)
+            new_trend = beta * (new_level - level) + (1 - beta) * phi * trend
             season[t % m] = gamma * (y - new_level) + (1 - gamma) * s
             level, trend = new_level, new_trend
         else:
-            new_level = alpha * y + (1 - alpha) * (level + trend)
-            trend = beta * (new_level - level) + (1 - beta) * trend
+            new_level = alpha * y + (1 - alpha) * (level + phi * trend)
+            trend = beta * (new_level - level) + (1 - beta) * phi * trend
             level = new_level
     return fitted, level, trend, season, m
 
 
 def _sse(values, fitted):
-    return sum((v - f) ** 2 for v, f in zip(values, fitted))
+    return sum((v - f) ** 2 for v, f in zip(values, fitted, strict=False))
 
 
 def holt_winters(values, m: int, periods: int, ci: float = 0.95):
@@ -89,7 +105,7 @@ def holt_winters(values, m: int, periods: int, ci: float = 0.95):
         for b in grid:
             gammas = grid if use_season else [0.0]
             for g in gammas:
-                fitted, level, trend, season, mm = _hw_run(values, a, b, g, m if use_season else 0)
+                fitted, level, trend, season, mm = _hw_run(values, a, b, g, m if use_season else 0, PHI)
                 err = _sse(values, fitted)
                 if best is None or err < best[0]:
                     best = (err, a, b, g, fitted, level, trend, season, mm)
@@ -103,7 +119,11 @@ def holt_winters(values, m: int, periods: int, ci: float = 0.95):
     forecast = []
     for h in range(1, periods + 1):
         s = season[(n + h - 1) % mm] if mm else 0.0
-        point = level + h * trend + s
+        # Damped trend (audit #95): sum of phi^1..phi^h, not a plain h*trend
+        # -- each further step adds a little less of the trend than the
+        # last, instead of linearly compounding it forever.
+        trend_contribution = trend * PHI * (1 - PHI ** h) / (1 - PHI)
+        point = level + trend_contribution + s
         # bands widen with the square root of the horizon (naive but honest)
         band = z * resid_sd * math.sqrt(h)
         forecast.append({
@@ -211,6 +231,68 @@ def _variance(xs):
 
 
 # --------------------------------------------------------------------------- #
+#  The Rater: disclosed, mechanical statistics on an indicator's own vintage- #
+#  correct history. MIN_HISTORY_OBSERVATIONS is the actual precondition for   #
+#  the normal-approximation math below to be meaningful, not an arbitrary     #
+#  borrowed number - below it, these functions are not called at all.         #
+# --------------------------------------------------------------------------- #
+MIN_HISTORY_OBSERVATIONS = 30
+
+
+def insufficient_history(n: int, minimum: int = MIN_HISTORY_OBSERVATIONS) -> dict | None:
+    """None if n is enough to rate; otherwise the refusal payload."""
+    if n >= minimum:
+        return None
+    return {"insufficient_history": True, "observations_available": n, "minimum_required": minimum}
+
+
+def percentile_rank(values: list) -> dict:
+    """Where the latest value sits in its own full history (mean-rank: ties
+    split evenly so the latest value doesn't bias itself toward the 100th)."""
+    n = len(values)
+    latest = values[-1]
+    below = sum(1 for v in values if v < latest)
+    tied = sum(1 for v in values if v == latest)
+    pct = (below + 0.5 * tied) / n * 100
+    return {"value": latest, "percentile": round(pct, 2), "n": n}
+
+
+def z_score(values: list) -> dict:
+    """Standard score of the latest value against the series' own mean/std-dev."""
+    n = len(values)
+    mean = _mean(values)
+    std = math.sqrt(_variance(values))
+    z = (values[-1] - mean) / std if std else 0.0
+    return {
+        "value": values[-1],
+        "mean": round(mean, 4),
+        "std_dev": round(std, 4),
+        "z_score": round(z, 4),
+        "n": n,
+    }
+
+
+def move_significance(values: list, z_threshold: float = 2.0) -> dict:
+    """Is the latest period-over-period move unusual? Builds the diff series
+    and reuses z_score on it rather than recomputing mean/std inline. Flags at
+    2 standard deviations (~95% historical range)."""
+    diffs = [values[i] - values[i - 1] for i in range(1, len(values))]
+    stats = z_score(diffs)  # "value" here is the latest diff
+    z = stats["z_score"]
+    p_two_sided = 1 - math.erf(abs(z) / math.sqrt(2))
+    return {
+        "latest_move": round(diffs[-1], 4),
+        "mean_move": stats["mean"],
+        "std_dev_move": stats["std_dev"],
+        "z_score": z,
+        "threshold": z_threshold,
+        "significant": abs(z) >= z_threshold,
+        "approx_p_value": round(p_two_sided, 4),
+        "n_moves": stats["n"],
+    }
+
+
+# --------------------------------------------------------------------------- #
 #  Lead / lag cross-correlation between two aligned series.                    #
 # --------------------------------------------------------------------------- #
 def _pearson(x, y):
@@ -218,7 +300,7 @@ def _pearson(x, y):
     if n < 2:
         return 0.0
     mx, my = _mean(x), _mean(y)
-    num = sum((a - mx) * (b - my) for a, b in zip(x, y))
+    num = sum((a - mx) * (b - my) for a, b in zip(x, y, strict=False))
     den = math.sqrt(sum((a - mx) ** 2 for a in x) * sum((b - my) ** 2 for b in y))
     return num / den if den else 0.0
 

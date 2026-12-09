@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -133,12 +133,12 @@
   <div class="chart-card reveal">
     <div class="chart-card-title">See it charted</div>
     <p class="chart-context">Open a full briefing with all five indicators charted across the whole period, the reform date marked, and citations — generated live, ready to print or share.</p>
-    <a class="btn-chart-tool" id="ri-briefing-link" href="briefing.html?ids=inflation,exchange_rate,fx_reserves,mpr,gdp_growth&from=2020-01-01&to=2026-12-31" style="display:inline-block;text-decoration:none;">Open in Briefing Studio →</a>
+    <a class="btn-chart-tool" id="ri-briefing-link" href="briefing.html?ids=inflation,exchange_rate,fx_reserves,mpr,gdp_growth&from=2020-01-01" style="display:inline-block;text-decoration:none;">Open in Briefing Studio →</a>
   </div>
 
 </div></main>
 <div class="footer-wave-wrap"><svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0,30 C360,58 1080,2 1440,30 L1440,60 L0,60 Z" fill="#050509"/></svg></div>
-<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Caleb University FYP 2026</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div></footer>
+<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div></footer>
 <script src="shared.js"></script>
 <script>
 (function(){
@@ -154,8 +154,7 @@
     {id:'gdp_growth',label:'GDP Growth Rate',unit:'Percent (%)'}
   ];
   function series(id){
-    return fetch(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc',{headers:H})
-      .then(function(r){return r.json();})
+    return npeFetchAll(SB+'/observations?indicator_id=eq.'+id+'&select=obs_date,value&order=obs_date.asc',H)
       .then(function(rows){return rows.map(function(x){return {obs_date:x.obs_date,value:parseFloat(x.value)};});});
   }
   function avg(arr){return arr.length?arr.reduce(function(a,b){return a+b;},0)/arr.length:null;}

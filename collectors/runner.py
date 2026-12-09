@@ -19,66 +19,170 @@ import json
 import os
 from pathlib import Path
 
+import validation
+
 from .base import normalize
-from .world_bank import WorldBankConnector
+from .budget_office import BudgetOfficeConnector
+from .cbn_assets_liabilities import CBNAssetsLiabilitiesConnector
+from .cbn_discount_window import CBNDiscountWindowConnector
+from .cbn_exchange_rates import CBNExchangeRatesConnector
+from .cbn_financial_data import CBNFinancialDataConnector
+from .cbn_five_year_statement import CBNFiveYearStatementConnector
+from .cbn_inflation import CBNInflationConnector
+from .cbn_int_payments import CBNIntPaymentsConnector
+from .cbn_interbank import CBNInterbankRatesConnector
+from .cbn_macro_indicators import CBNMoneyAndCreditConnector, CBNMoneyMarketConnector
+from .cbn_monthly_avg_fx import CBNMonthlyAvgFXConnector
+from .cbn_nfem import CBNNFEMConnector
+from .cbn_nofr import CBNNOFRConnector
+from .cbn_nofri import CBNNOFRIConnector
+from .cbn_nominal_gdp import CBNNominalGDPConnector
+from .cbn_oil import CBNDailyOilConnector, CBNOilConnector
+from .cbn_omo import CBNOMOConnector
+from .cbn_real_gdp import CBNRealGDPConnector
+from .cbn_reserves import CBNReservesConnector
+from .cbn_securities import CBNFGNBondConnector, CBNNTBConnector
+from .dmo_public_debt import DMOPublicDebtConnector
+from .fmdq_nibor import FMDQNIBORConnector
+from .nbs_cpi_state import NBSCPIStateConnector
 from .sources_scaffold import CBNConnector, NBSConnector
+from .world_bank import WorldBankConnector
 
-DEFAULT_CONNECTORS = [WorldBankConnector(), CBNConnector(), NBSConnector()]
+DEFAULT_CONNECTORS = [
+    WorldBankConnector(), CBNOilConnector(), CBNDailyOilConnector(),
+    CBNDiscountWindowConnector(), CBNMoneyAndCreditConnector(), CBNMoneyMarketConnector(),
+    CBNNTBConnector(), CBNFGNBondConnector(), CBNNOFRConnector(), CBNNOFRIConnector(), CBNInterbankRatesConnector(),
+    CBNExchangeRatesConnector(), CBNNFEMConnector(), CBNFinancialDataConnector(), CBNOMOConnector(),
+    CBNNominalGDPConnector(), CBNRealGDPConnector(), CBNInflationConnector(), CBNIntPaymentsConnector(),
+    CBNMonthlyAvgFXConnector(), CBNReservesConnector(), CBNAssetsLiabilitiesConnector(), CBNFiveYearStatementConnector(),
+    NBSCPIStateConnector(), DMOPublicDebtConnector(), FMDQNIBORConnector(), BudgetOfficeConnector(),
+    CBNConnector(), NBSConnector(),
+]
 
 
-def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None):
+def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, validate_mode=None):
     connectors = connectors or DEFAULT_CONNECTORS
-    raw = []
+    # Validation layer (audit #31). Modes: "off" (format/dedupe only, legacy),
+    # "warn" (default -- write everything but surface suspicious rows as
+    # flagged for review), "strict" (hold flagged rows too; write only clean).
+    validate_mode = (validate_mode or os.environ.get("NPE_VALIDATION", "warn")).lower()
     per_source = {}
     errors = {}
+    write_errors = {}
+    all_clean = []
+    total_dropped = 0
+    total_conflicts = 0
+    total_flagged = 0
+    total_rejected = 0
+    all_flagged = []
+    all_rejected = []
+    written = 0
+
     for c in connectors:
         # One failing connector (e.g. a broken scraper) must not abort the whole
         # run or lose the data from the healthy ones.
         try:
             rows = list(c.fetch())
-            per_source[c.name] = len(rows)
-            raw.extend(rows)
         except Exception as exc:
             per_source[c.name] = 0
             errors[c.name] = f"{type(exc).__name__}: {exc}"
+            continue
 
-    clean, dropped = normalize(raw)
+        clean, dropped, conflicts = normalize(rows)
+        total_dropped += dropped
+        total_conflicts += conflicts
+        if conflicts:
+            # Audit #121: a (indicator_id, obs_date) pair with two different
+            # raw values was silently decided by last-write-wins -- loud here
+            # for the same reason flagged/rejected validation rows are loud.
+            print(f"[normalize] {c.name}: {conflicts} (indicator_id, obs_date) "
+                  f"pair(s) had conflicting values, resolved last-write-wins")
+
+        # Plausibility validation on top of normalize()'s format/dedupe checks.
+        if validate_mode == "off":
+            to_write = clean
+        else:
+            accepted, flagged, rejected, vreport = validation.validate_batch(clean)
+            total_flagged += len(flagged)
+            total_rejected += len(rejected)
+            all_flagged.extend(vreport["flagged_detail"])
+            all_rejected.extend(vreport["rejected_detail"])
+            if flagged or rejected:
+                # Loud, so the scheduled run's log makes problems visible
+                # instead of silently writing them (the #31 failure mode).
+                print(f"[validation] {c.name}: {len(flagged)} flagged, "
+                      f"{len(rejected)} rejected (mode={validate_mode})")
+            # warn: write accepted + flagged (surfaced, not hidden).
+            # strict: hold flagged too -- write only clean rows.
+            to_write = accepted + flagged if validate_mode == "warn" else accepted
+
+        per_source[c.name] = len(to_write)
+        all_clean.extend(to_write)
+
+        # Writing is per-connector too, for the same reason: one connector's
+        # bad batch (e.g. a numeric overflow) must not abort every other
+        # connector's write in the same run -- this matters most for the
+        # weekly scheduled run, where nobody is watching it live.
+        if write_db:
+            try:
+                written += _upsert(to_write)
+            except Exception as exc:
+                write_errors[c.name] = f"{type(exc).__name__}: {exc}"
+
     stamp = stamp or datetime.date.today().isoformat()
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"collected_{stamp}.json"
     snapshot = {
         "collected_at": stamp,
-        "rows": len(clean),
-        "dropped_invalid": dropped,
+        "rows": len(all_clean),
+        "dropped_invalid": total_dropped,
+        "duplicate_conflicts": total_conflicts,
+        "validation_mode": validate_mode,
+        "flagged": total_flagged,
+        "rejected_by_validation": total_rejected,
+        "flagged_detail": all_flagged,
+        "rejected_detail": all_rejected,
         "per_source": per_source,
         "errors": errors,
-        "observations": clean,
+        "write_errors": write_errors,
+        "observations": all_clean,
     }
     path.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
 
-    written = 0
-    if write_db:
-        written = _upsert(clean)
-
     summary = {
-        "rows": len(clean),
-        "dropped": dropped,
+        "rows": len(all_clean),
+        "dropped": total_dropped,
+        "duplicate_conflicts": total_conflicts,
+        "validation_mode": validate_mode,
+        "flagged": total_flagged,
+        "rejected_by_validation": total_rejected,
         "per_source": per_source,
         "errors": errors,
+        "write_errors": write_errors,
         "snapshot": str(path),
         "written_to_db": written,
     }
     return summary
 
 
+def _chunked(rows, size=500):
+    for i in range(0, len(rows), size):
+        yield rows[i:i + size]
+
+
 def _upsert(rows) -> int:
     """Upsert observations into Supabase. Guarded twice: requires the explicit
-    flag AND credentials; otherwise it is a no-op."""
+    flag AND credentials; otherwise it is a no-op.
+
+    Uses SUPABASE_SERVICE_KEY, not SUPABASE_KEY: anon is read-only as of the
+    LOCKDOWN migration in project/database/setup.sql (audit finding #1/#107
+    -- this previously wrote with the anon key while RLS was disabled on
+    every table it touched)."""
     if os.environ.get("NPE_COLLECT_WRITE", "").lower() != "true":
         return 0
     url = os.environ.get("SUPABASE_URL")
-    key = os.environ.get("SUPABASE_KEY")
+    key = os.environ.get("SUPABASE_SERVICE_KEY")
     if not url or not key:
         return 0
     try:
@@ -86,7 +190,25 @@ def _upsert(rows) -> int:
     except ImportError:
         return 0
     client = create_client(url, key)
-    client.table("observations").upsert(rows, on_conflict="indicator_id,obs_date").execute()
+    # Chunked at 500 (matches project/database/seed/load_seed.py's
+    # already-proven-safe batch size) so a large connector (e.g. a daily
+    # series with thousands of rows) doesn't send one oversized request.
+    # Each chunk still does vintages-then-observations before the next chunk
+    # starts: the Ledger ordering guarantee now holds per-chunk rather than
+    # only across the whole batch -- strictly safer, not a regression, since
+    # every earlier chunk is already safely committed if a later one fails.
+    for batch in _chunked(rows):
+        if batch:
+            client.table("observation_vintages").insert([
+                {
+                    "indicator_id": r["indicator_id"],
+                    "obs_date": r["obs_date"],
+                    "value": r["value"],
+                    "source": r["source"],
+                }
+                for r in batch
+            ]).execute()
+            client.table("observations").upsert(batch, on_conflict="indicator_id,obs_date").execute()
     return len(rows)
 
 

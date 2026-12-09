@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -51,14 +51,14 @@
 <section class="page-hero"><div class="container">
   <div class="page-breadcrumb"><a href="index.html">NPEDATA</a> / Data Sources</div>
   <h1>Data Sources</h1><div class="page-hero-rule"></div>
-  <p>Every figure on this platform traces back to one of three official public institutions. No estimates, no third-party resellers — primary sources only.</p>
+  <p>Every figure on this platform traces back to an official public institution — the Central Bank of Nigeria, the National Bureau of Statistics, the World Bank, the Debt Management Office, FMDQ, the IMF, or the Budget Office of the Federation. No estimates, no third-party resellers — primary sources only.</p>
 </div></section>
 <main class="page-content"><div class="container">
 
   <div class="chart-card reveal" id="hm-card">
     <div class="chart-card-title">The Aggregation at a Glance — every indicator, every year</div>
-    <p class="chart-context">One picture of the whole platform: each row is one of the <strong>122 indicators</strong>, each column a year from 1960 to 2026, and each cell glows brighter the more observations were aggregated for that indicator in that year. The dense modern block on the right is the 2020–2026 case-study core; the long thin rows reaching back left are the deep historical series (GDP sectors to 1981, CBN financials to 1960). Hover any cell for the detail.</p>
-    <div class="hm-wrap"><canvas id="hm-canvas" aria-label="Coverage heatmap: 122 indicators by year, brightness showing observation count" role="img"></canvas><div class="chart-loading" id="hm-loading" style="position:static;height:80px;">Aggregating 12,100 observations…</div></div>
+    <p class="chart-context">One picture of the whole platform: each row is one of the <strong id="hm-indicator-count">122</strong> indicators, each column a year from 1960 to <span class="npe-end-year">2026</span>, and each cell glows brighter the more observations were aggregated for that indicator in that year. The dense modern block on the right is the 2020–<span class="npe-end-year">2026</span> case-study core; the long thin rows reaching back left are the deep historical series (GDP sectors to 1981, CBN financials to 1960). Hover any cell for the detail.</p>
+    <div class="hm-wrap"><canvas id="hm-canvas" aria-label="Coverage heatmap: every indicator by year, brightness showing observation count" role="img"></canvas><div class="chart-loading" id="hm-loading" style="position:static;height:80px;">Aggregating observations…</div></div>
     <div class="hm-legend"><span>Observations per year:</span><span><span class="sw" style="background:rgba(0,135,81,0.18)"></span>1</span><span><span class="sw" style="background:rgba(0,163,98,0.45)"></span>4</span><span><span class="sw" style="background:rgba(0,200,150,0.75)"></span>12 (monthly)</span><span><span class="sw" style="background:#00C896"></span>250+ (daily)</span><span style="margin-left:auto">Rows grouped by category · computed live from the database</span></div>
     <div class="hm-tip" id="hm-tip"></div>
   </div>
@@ -80,10 +80,10 @@
       <table class="data-table">
         <thead><tr><th>Dataset</th><th>Frequency</th><th>Coverage</th></tr></thead>
         <tbody>
-          <tr><td>Exchange Rate (NGN/USD)</td><td>Daily → monthly avg</td><td>2020–2026</td></tr>
-          <tr><td>Monetary Policy Rate</td><td>Per MPC meeting</td><td>2020–2026</td></tr>
-          <tr><td>FX Reserves (gross/liquid/blocked)</td><td>Monthly</td><td>2020–2026</td></tr>
-          <tr><td>11-currency buying/central/selling rates</td><td>Monthly</td><td>2020–2026</td></tr>
+          <tr><td>Exchange Rate (NGN/USD)</td><td>Daily → monthly avg</td><td>2020–<span class="npe-end-year">2026</span></td></tr>
+          <tr><td>Monetary Policy Rate</td><td>Per MPC meeting</td><td>2020–2025</td></tr>
+          <tr><td>FX Reserves (gross/liquid/blocked)</td><td>Monthly</td><td>2020–<span class="npe-end-year">2026</span></td></tr>
+          <tr><td>11-currency buying/central/selling rates</td><td>Monthly</td><td>2020–<span class="npe-end-year">2026</span></td></tr>
           <tr><td>NFEM daily rates</td><td>Daily</td><td>Dec 2024–Apr 2026</td></tr>
           <tr><td>Balance sheet (assets, liabilities, gold)</td><td>Monthly</td><td>2005–2023</td></tr>
           <tr><td>Annual financial statement</td><td>Annual</td><td>1960–2012</td></tr>
@@ -111,8 +111,8 @@
       <table class="data-table">
         <thead><tr><th>Dataset</th><th>Frequency</th><th>Coverage</th></tr></thead>
         <tbody>
-          <tr><td>Headline, food and core inflation</td><td>Monthly</td><td>2003–2026</td></tr>
-          <tr><td>Real GDP growth rate</td><td>Quarterly</td><td>2020–2026</td></tr>
+          <tr><td>Headline, food and core inflation</td><td>Monthly</td><td>2003–<span class="npe-end-year">2026</span></td></tr>
+          <tr><td>Real GDP growth rate</td><td>Quarterly</td><td>2020–2024</td></tr>
           <tr><td>Real GDP — 47 sectors</td><td>Quarterly / Annual</td><td>1981–2024</td></tr>
         </tbody>
       </table>
@@ -150,7 +150,7 @@
   </div>
 
 </div></main>
-<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green-text)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Caleb University FYP 2026</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div></footer>
+<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green-text)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div></footer>
 <script src="shared.js"></script>
 <script>
 /* ─── Aggregation coverage heatmap: 122 indicators × 1960–2026 ─── */
@@ -160,16 +160,29 @@
   var H={apikey:KEY,Authorization:'Bearer '+KEY};
   var cv=document.getElementById('hm-canvas'); if(!cv)return;
   var loading=document.getElementById('hm-loading'), tip=document.getElementById('hm-tip');
-  function page(i){
-    return fetch(SB+'/observations?select=indicator_id,obs_date&order=indicator_id.asc,obs_date.asc',
-      {headers:Object.assign({Range:(i*1000)+'-'+((i+1)*1000-1)},H)})
-      .then(function(r){return r.ok?r.json():[];}).catch(function(){return [];});
-  }
+  // KNOWN LIMITATION, not fixed here (audit #58-adjacent, found but out of
+  // scope for a client-only fix): this fetches only the first 13,000 of
+  // 356,000+ live observations, so the heatmap undercounts by roughly 96%.
+  // A full client-side scan was tried and measured at several MINUTES even
+  // in parallel (this project's PostgREST latency is unusually high), so
+  // that is not a real fix -- it trades "quietly wrong" for "correct but
+  // the page never finishes loading." The actual fix is a server-side
+  // aggregation view/RPC (e.g. a GROUP BY indicator_id, year count) that
+  // returns one row per bucket instead of one row per observation; that
+  // needs a reviewed DB migration, not a frontend change. The 300-row
+  // indicators cap below WAS a cheap, safe client-only fix (493 rows,
+  // fetched directly, no pagination needed) and is fixed.
   Promise.all([
-    fetch(SB+'/indicators?select=id,name&limit=300',{headers:H}).then(function(r){return r.json();}),
-    Promise.all([0,1,2,3,4,5,6,7,8,9,10,11,12].map(page))
+    fetch(SB+'/indicators?select=id,name&limit=1000',{headers:H}).then(function(r){return r.json();}),
+    Promise.all([0,1,2,3,4,5,6,7,8,9,10,11,12].map(function(i){
+      return fetch(SB+'/observations?select=indicator_id,obs_date&order=indicator_id.asc,obs_date.asc',
+        {headers:Object.assign({Range:(i*1000)+'-'+((i+1)*1000-1)},H)})
+        .then(function(r){return r.ok?r.json():[];}).catch(function(){return [];});
+    }))
   ]).then(function(res){
     var inds=res[0], obs=[].concat.apply([],res[1]);
+    var countEl=document.getElementById('hm-indicator-count');
+    if(countEl)countEl.textContent=inds.length;
     inds.forEach(function(x){x.cat=(typeof npeCategory==='function')?npeCategory(x.id):'All';});
     inds.sort(function(a,b){return a.cat.localeCompare(b.cat)||a.name.localeCompare(b.name);});
     var idx={}; inds.forEach(function(x,i){idx[x.id]=i;});
@@ -217,7 +230,7 @@
       tip.style.display='block';
       tip.style.left=Math.min(e.clientX+14,window.innerWidth-310)+'px';
       tip.style.top=(e.clientY+14)+'px';
-      tip.innerHTML='<strong style="color:#F5F0E8">'+inds[r].name+'</strong><br>'+inds[r].cat+' · '+(Y0+yy)+'<br>'+(c?c+' observation'+(c>1?'s':''):'no data that year');
+      tip.innerHTML='<strong style="color:#F5F0E8">'+npeEsc(inds[r].name)+'</strong><br>'+npeEsc(inds[r].cat)+' · '+(Y0+yy)+'<br>'+(c?c+' observation'+(c>1?'s':''):'no data that year');
     });
     cv.addEventListener('mouseleave',function(){tip.style.display='none';});
   }).catch(function(e){loading.textContent='Could not load the coverage map';console.error(e);});

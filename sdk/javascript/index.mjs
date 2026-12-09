@@ -37,6 +37,13 @@ export class NPEData {
     this.apiKey = opts.apiKey || null;
     this.fetch = opts.fetch || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : null);
     if (!this.fetch) throw new NPEDataError("No fetch available; pass opts.fetch on old Node.");
+    // Audit #100: this had no timeout at all -- a hung connection to the
+    // free Render tier this points at by default (which spins down on
+    // inactivity and can take 50+ seconds to wake back up, per its own
+    // dashboard) would wait forever. One retry covers the common "first
+    // request wakes the dyno, second one is fast" pattern.
+    this.timeoutMs = opts.timeoutMs ?? 60000;
+    this.retries = Math.max(0, opts.retries ?? 1);
     // convenience methods: api.inflation(), api.gdp(), ...
     for (const name of Object.keys(SERIES)) {
       this[name] = (o = {}) => this.series(name, o);
@@ -53,14 +60,24 @@ export class NPEData {
     }
     const headers = { Accept: "*/*" };
     if (this.apiKey) headers["X-API-Key"] = this.apiKey;
-    let res;
-    try {
-      res = await this.fetch(url, { headers });
-    } catch (e) {
-      throw new NPEDataError(`Network error for ${url}: ${e.message}`);
+    let lastErr;
+    for (let attempt = 0; attempt <= this.retries; attempt++) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), this.timeoutMs) : null;
+      try {
+        const res = await this.fetch(url, { headers, signal: controller?.signal });
+        if (!res.ok) throw new NPEDataError(`${res.status} ${res.statusText} for ${url}`);
+        return raw ? res.text() : res.json();
+      } catch (e) {
+        if (e instanceof NPEDataError) throw e;  // real HTTP error, not transient -- don't retry
+        lastErr = new NPEDataError(
+          e.name === "AbortError" ? `Timed out after ${this.timeoutMs}ms for ${url}` : `Network error for ${url}: ${e.message}`
+        );
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
-    if (!res.ok) throw new NPEDataError(`${res.status} ${res.statusText} for ${url}`);
-    return raw ? res.text() : res.json();
+    throw lastErr;
   }
 
   series(name, { start, end } = {}) {

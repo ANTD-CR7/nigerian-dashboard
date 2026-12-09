@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -9,20 +9,20 @@
 <meta charset="UTF-8">
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Free, open, no-authentication REST API for Nigerian public economic data — 15 endpoints covering GDP, inflation, exchange rates, FX reserves and more. The Open API for the Nigerian Public Economic Data Aggregation and Analytics Platform.">
+<meta name="description" content="Free, open, no-authentication REST API for Nigerian public economic data — 26 endpoints covering GDP, inflation, exchange rates, FX reserves and more. The Open API for the Nigerian Public Economic Data Aggregation and Analytics Platform.">
 <meta name="theme-color" content="#07080D">
 <link rel="canonical" href="https://antd-cr7.github.io/nigerian-dashboard/api_docs.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NPEDATA">
 <meta property="og:title" content="API Documentation — NPEDATA">
-<meta property="og:description" content="Free, open, no-authentication REST API for Nigerian public economic data — 15 endpoints covering GDP, inflation, exchange rates, FX reserves and more. The Open API for the Nigerian Public Economic Data Aggregation and Analytics Platform.">
+<meta property="og:description" content="Free, open, no-authentication REST API for Nigerian public economic data — 26 endpoints covering GDP, inflation, exchange rates, FX reserves and more. The Open API for the Nigerian Public Economic Data Aggregation and Analytics Platform.">
 <meta property="og:url" content="https://antd-cr7.github.io/nigerian-dashboard/api_docs.html">
 <meta property="og:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="API Documentation — NPEDATA">
-<meta name="twitter:description" content="Free, open, no-authentication REST API for Nigerian public economic data — 15 endpoints covering GDP, inflation, exchange rates, FX reserves and more. The Open API for the Nigerian Public Economic Data Aggregation and Analytics Platform.">
+<meta name="twitter:description" content="Free, open, no-authentication REST API for Nigerian public economic data — 26 endpoints covering GDP, inflation, exchange rates, FX reserves and more. The Open API for the Nigerian Public Economic Data Aggregation and Analytics Platform.">
 <meta name="twitter:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
 <title>API Documentation — NPEDATA</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=IBM+Plex+Mono:wght@300;400;500&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -52,7 +52,7 @@
   <div class="container" style="width:100%;">
     <div class="page-breadcrumb"><a href="index.html">NPEDATA</a> / API Docs</div>
     <h1>Nigeria Economic Data — Open API</h1><div class="page-hero-rule"></div>
-    <p style="font-size:1rem;color:rgba(245,240,232,0.85);">Free. Public read-only anon key. No rate limits beyond Supabase's free tier.</p>
+    <p style="font-size:1rem;color:rgba(245,240,232,0.85);">Free. Public read-only anon key. Rate-limited to 120 requests/minute per IP (most endpoints); <code>/api/v1/ask</code> is limited separately to 5/minute since it calls a paid external API.</p>
   </div>
 </section>
 
@@ -100,13 +100,13 @@
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/inflation</div><p class="ep-desc">Monthly headline, food, and core inflation rates. Optional date range params. Source: NBS CPI Report.</p><a href="https://npedata-api.onrender.com/api/v1/inflation" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/exchange-rate</div><p class="ep-desc">Monthly average NGN/USD official rate, capturing the full impact of the June 2023 FX unification reform.</p><a href="https://npedata-api.onrender.com/api/v1/exchange-rate" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/interest-rate</div><p class="ep-desc">CBN Monetary Policy Rate (MPR) at each MPC decision date. Rose from 11.5% to 27.5% between 2022 and 2024.</p><a href="https://npedata-api.onrender.com/api/v1/interest-rate" target="_blank" class="btn-try">Try it →</a></div>
-    <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/fx-reserves</div><p class="ep-desc">Monthly gross, liquid and blocked foreign exchange reserves plus block percentage. CBN data 2020–2026.</p><a href="https://npedata-api.onrender.com/api/v1/fx-reserves" target="_blank" class="btn-try">Try it →</a></div>
+    <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/fx-reserves</div><p class="ep-desc">Monthly gross, liquid and blocked foreign exchange reserves plus block percentage. CBN data 2020–<span class="npe-end-year">2026</span>.</p><a href="https://npedata-api.onrender.com/api/v1/fx-reserves" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/currency-circulation</div><p class="ep-desc">Currency in circulation (NGN millions) — full history from 2002 to 2024. Source: CBN Statistical Bulletin.</p><a href="https://npedata-api.onrender.com/api/v1/currency-circulation" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/nfem</div><p class="ep-desc">NFEM daily rates — closing, highest, lowest and weighted average. December 2024 to April 2026.</p><a href="https://npedata-api.onrender.com/api/v1/nfem" target="_blank" class="btn-try">Try it →</a></div>
-    <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/multicurrency</div><p class="ep-desc">Buying, central and selling rates for 11 currencies (USD, GBP, EUR, CNY, CHF, ZAR, AED, SAR, SDR, CFA, WAUA). AED coverage is Jan–Apr 2026 only; all others span 2020–2026. Optional <code>?currency=</code> filter.</p><a href="https://npedata-api.onrender.com/api/v1/multicurrency" target="_blank" class="btn-try">Try it →</a></div>
+    <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/multicurrency</div><p class="ep-desc">Buying, central and selling rates for 11 currencies (USD, GBP, EUR, CNY, CHF, ZAR, AED, SAR, SDR, CFA, WAUA). AED coverage is Jan–Apr 2026 only; all others span 2020–<span class="npe-end-year">2026</span>. Optional <code>?currency=</code> filter.</p><a href="https://npedata-api.onrender.com/api/v1/multicurrency" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/gdp-sectors</div><p class="ep-desc">Real GDP by sector — agriculture, industry, services, manufacturing, telecoms, construction and trade. NBS data.</p><a href="https://npedata-api.onrender.com/api/v1/gdp-sectors" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/cbn-balance-sheet</div><p class="ep-desc">CBN balance sheet — total assets, liabilities, gold and currency issued. 2005 to 2023.</p><a href="https://npedata-api.onrender.com/api/v1/cbn-balance-sheet" target="_blank" class="btn-try">Try it →</a></div>
-    <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/analytics</div><p class="ep-desc">Pearson correlation between inflation and the exchange rate over 2020–2026 — a strong positive association consistent with the June 2023 FX reform as a common driver (correlation, not proof of causation).</p><a href="https://npedata-api.onrender.com/api/v1/analytics" target="_blank" class="btn-try">Try it →</a></div>
+    <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/analytics</div><p class="ep-desc">Pearson correlation between inflation and the exchange rate over 2020–<span class="npe-end-year">2026</span> — a strong positive association consistent with the June 2023 FX reform as a common driver (correlation, not proof of causation).</p><a href="https://npedata-api.onrender.com/api/v1/analytics" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/analytics/{indicator_id}</div><p class="ep-desc">Full analytical profile of one indicator — latest value, period change, year-on-year comparison, trend direction and a simple linear-regression forecast (<code>?forecast_periods=</code>, 1–12).</p><a href="https://npedata-api.onrender.com/api/v1/analytics/inflation" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/coverage</div><p class="ep-desc">Data-coverage report: observation counts, first/last dates, min/max values and sources for every indicator exposed through the analytics layer.</p><a href="https://npedata-api.onrender.com/api/v1/coverage" target="_blank" class="btn-try">Try it →</a></div>
     <div class="endpoint-card reveal"><div class="ep-badge">GET</div><div class="ep-path">/api/v1/export/{indicator_id}</div><p class="ep-desc">Download any indicator's full series as CSV. Hypermedia for the non-JSON body travels in an RFC 8288 <code>Link</code> header, keeping the API Level 3 end to end.</p><a href="https://npedata-api.onrender.com/api/v1/export/exchange_rate" class="btn-try">Try it →</a></div>
@@ -155,7 +155,7 @@
 
 </div></main>
 <div class="footer-wave-wrap"><svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0,30 C360,58 1080,2 1440,30 L1440,60 L0,60 Z" fill="#050509"/></svg></div>
-<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Caleb University FYP 2026</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div></footer>
+<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div></footer>
 <script>
 /* ─── HATEOAS Explorer: browse the live API by following _links ─── */
 (function(){

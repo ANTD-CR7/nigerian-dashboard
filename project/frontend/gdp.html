@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -27,10 +27,10 @@
 <title>GDP Growth — NPEDATA</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=IBM+Plex+Mono:wght@300;400;500&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3"></script>
-<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js" integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js" integrity="sha384-3N9GHhCtN3CQef6tNfqgZlv7sQLYIkcChN+uaTZ7xVdzKYp/SjBNPxa92+hM7EAY" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js" integrity="sha384-Cs3dgUx6+jDxxuqHvVH8Onpyj2LF1gKZurLDlhqzuJmUqVYMJ0THTWpxK5Z086Zm" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js" integrity="sha384-zPzbVRXfR492Sd5D+HydTYCxxgHAfgVO8KERbLlpeH5unsmbAEXrscGUUqLZG9BM" crossorigin="anonymous"></script>
 </head>
 <body>
 <nav class="navbar" id="navbar">
@@ -63,7 +63,7 @@
     <div class="page-breadcrumb"><a href="index.html">NPEDATA</a> / Economy / GDP</div>
     <h1>Gross Domestic Product</h1>
     <div class="page-hero-rule"></div>
-    <p>Quarterly real GDP growth rate and annual nominal GDP in USD billions — NBS &amp; World Bank · 2020–2026</p>
+    <p>Quarterly real GDP growth rate and annual nominal GDP in USD billions — NBS &amp; World Bank · 2020–2024</p>
   </div>
 </section>
 <div class="last-updated" id="last-updated">Loading…</div>
@@ -93,7 +93,7 @@
         </section>
         <section class="ops-panel">
           <label for="flt-end">To</label>
-          <input id="flt-end" type="date" value="2026-12-31">
+          <input id="flt-end" type="date">
         </section>
         <section class="ops-panel ops-action">
           <label>&nbsp;</label>
@@ -118,7 +118,7 @@
       </div>
       <div class="chart-wrap">
         <div class="chart-loading" id="loading-growth">Loading…</div>
-        <canvas id="chart-growth" style="display:none"></canvas>
+        <canvas id="chart-growth" style="display:none" aria-label="Quarterly real GDP growth rate over time" role="img"></canvas>
       </div>
       <a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/gdp_growth" download>⬇ Download CSV</a>
       <div class="source-note">Source: NBS Quarterly GDP Report · Real GDP at 2010 constant basic prices</div>
@@ -128,7 +128,7 @@
       <p class="chart-context">This differs from the real growth rate chart above — a weaker Naira can shrink the USD-denominated figure even when the local economy is growing.</p>
       <div class="chart-wrap">
         <div class="chart-loading" id="loading-usd">Loading…</div>
-        <canvas id="chart-usd" style="display:none"></canvas>
+        <canvas id="chart-usd" style="display:none" aria-label="Annual nominal GDP in USD billions over time" role="img"></canvas>
       </div>
       <button class="btn-chart-reset" id="reset-usd">↺ Reset Zoom</button>
       <a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/gdp_usd" download>⬇ Download CSV</a>
@@ -162,9 +162,9 @@
     <div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div>
     <div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div>
     <div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div>
-    <div><h2>Project</h2><p>Caleb University FYP 2026</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div>
+    <div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div>
   </div>
-  <div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div>
+  <div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div>
 </footer>
 
 <script>
@@ -172,8 +172,8 @@ const SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
 const H   = { apikey: KEY, Authorization: 'Bearer ' + KEY };
 async function sb(indicator, extra) {
-  const r = await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, { headers: H });
-  return (await r.json()).map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
+  const rows = await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, H);
+  return rows.map(row => ({ obs_date: row.obs_date, value: parseFloat(row.value) }));
 }
 function fmt(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }); }
 function fmtYear(d) { return d.substring(0, 4); }

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -9,20 +9,20 @@
 <meta charset="UTF-8">
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="About NPEDATA: a Nigerian Public Economic Data Aggregation and Analytics Platform with Open API access, built as a Final Year Project at Caleb University. 12,100 records across 122 indicators from the CBN, NBS and World Bank.">
+<meta name="description" content="About NPEDATA: a Nigerian Public Economic Data Aggregation and Analytics Platform with Open API access. hundreds of thousands of records across hundreds of indicators from the CBN, NBS, World Bank and other official sources.">
 <meta name="theme-color" content="#07080D">
 <link rel="canonical" href="https://antd-cr7.github.io/nigerian-dashboard/about.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NPEDATA">
 <meta property="og:title" content="About — NPEDATA">
-<meta property="og:description" content="About NPEDATA: a Nigerian Public Economic Data Aggregation and Analytics Platform with Open API access, built as a Final Year Project at Caleb University. 12,100 records across 122 indicators from the CBN, NBS and World Bank.">
+<meta property="og:description" content="About NPEDATA: a Nigerian Public Economic Data Aggregation and Analytics Platform with Open API access. hundreds of thousands of records across hundreds of indicators from the CBN, NBS, World Bank and other official sources.">
 <meta property="og:url" content="https://antd-cr7.github.io/nigerian-dashboard/about.html">
 <meta property="og:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="About — NPEDATA">
-<meta name="twitter:description" content="About NPEDATA: a Nigerian Public Economic Data Aggregation and Analytics Platform with Open API access, built as a Final Year Project at Caleb University. 12,100 records across 122 indicators from the CBN, NBS and World Bank.">
+<meta name="twitter:description" content="About NPEDATA: a Nigerian Public Economic Data Aggregation and Analytics Platform with Open API access. hundreds of thousands of records across hundreds of indicators from the CBN, NBS, World Bank and other official sources.">
 <meta name="twitter:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
 <title>About — NPEDATA</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=IBM+Plex+Mono:wght@300;400;500&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -55,13 +55,13 @@
 <main class="page-content"><div class="container">
   <div class="insight-card reveal" style="border-left-color:var(--green);background:rgba(0,135,81,0.06);">
     <div class="insight-label">Mission</div>
-    <p>"This platform aggregates 12,100 records across 122 indicators from the CBN, NBS and World Bank into a single interactive dashboard, with a separate free Open API for programmatic access — making Nigeria's public economic data accessible to researchers, developers, students and the general public."</p>
+    <p>"This platform aggregates <span data-npe-stat="observationCount">12,100</span> records across <span data-npe-stat="indicatorCount">122</span> indicators from the CBN, NBS and World Bank into a single interactive dashboard, with a separate free Open API for programmatic access — making Nigeria's public economic data accessible to researchers, developers, students and the general public."</p>
   </div>
 
   <div class="chart-card reveal">
     <div class="chart-card-title">System Overview</div>
-    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;margin-bottom:16px;">This platform aggregates 122 indicators across eight data groups from three official public sources — the Central Bank of Nigeria (CBN), the National Bureau of Statistics (NBS), and the World Bank. The primary case study period is 2020 to 2026; select groups (the CBN Five-Year Financial Statement, Currency in Circulation, and Real GDP by Sector) extend further back, to 1960. The dashboard presents the data through interactive Chart.js charts, sortable data tables, and a live analytics page, running directly against a public Supabase PostgreSQL database — no custom backend mediates the dashboard's own data access. A separate, independently-deployed Python FastAPI Open API at <a href="https://npedata-api.onrender.com/api/v1/" style="color:var(--green-text);">npedata-api.onrender.com/api/v1</a> provides free, documented, third-party programmatic access to the same dataset.</p>
-    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;">This project was developed as a Final Year Project at Caleb University, Imota, Lagos, in the Department of Computer Science. Its contribution is a free, open-source, and academically documented implementation built on a teachable technology stack. The database contains 12,100 records across 122 indicators, covering GDP sectoral breakdown (47 sectors, 1981–2024), multi-currency CBN rates (11 currencies), FX reserves, the CBN balance sheet, NFEM daily rates, and the core macroeconomic indicators.</p>
+    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;margin-bottom:16px;">This platform aggregates indicators across several data groups from official public sources, including the Central Bank of Nigeria (CBN), the National Bureau of Statistics (NBS), the World Bank, the Debt Management Office (DMO), FMDQ, the IMF, and the Budget Office of the Federation. The primary case study period is 2020 to 2026; select groups (the CBN Five-Year Financial Statement, Currency in Circulation, and Real GDP by Sector) extend further back, to 1960. The dashboard presents the data through interactive Chart.js charts, sortable data tables, and a live analytics page, running directly against a public Supabase PostgreSQL database — no custom backend mediates the dashboard's own data access. A separate, independently-deployed Python FastAPI Open API at <a href="https://npedata-api.onrender.com/api/v1/" style="color:var(--green-text);">npedata-api.onrender.com/api/v1</a> provides free, documented, third-party programmatic access to the same dataset.</p>
+    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;">NPEDATA is a free, open-source data aggregation platform, built and maintained by a single developer. The database contains <span data-npe-stat="observationCount">12,100</span> records across <span data-npe-stat="indicatorCount">122</span> indicators, covering GDP sectoral breakdown (47 sectors, 1981–2024), multi-currency CBN rates (11 currencies), FX reserves, the CBN balance sheet, NFEM daily rates, and the core macroeconomic indicators.</p>
   </div>
 
   <div class="chart-card reveal">
@@ -71,16 +71,16 @@
       <table class="data-table">
         <thead><tr><th>Institution</th><th>Indicator</th><th>Frequency</th><th>Coverage</th></tr></thead>
         <tbody>
-          <tr><td>Central Bank of Nigeria (CBN)</td><td>Exchange Rate (NGN/USD)</td><td>Daily → monthly avg</td><td>2020–2026</td></tr>
-          <tr><td>Central Bank of Nigeria (CBN)</td><td>Monetary Policy Rate (MPR)</td><td>Per MPC meeting</td><td>2020–2026</td></tr>
-          <tr><td>Central Bank of Nigeria (CBN)</td><td>FX Reserves (gross, liquid, blocked)</td><td>Monthly</td><td>2020–2026</td></tr>
-          <tr><td>Central Bank of Nigeria (CBN)</td><td>11-currency buying/central/selling rates</td><td>Monthly</td><td>2020–2026 (AED: Jan–Apr 2026 only)</td></tr>
+          <tr><td>Central Bank of Nigeria (CBN)</td><td>Exchange Rate (NGN/USD)</td><td>Daily → monthly avg</td><td>2020–<span class="npe-end-year">2026</span></td></tr>
+          <tr><td>Central Bank of Nigeria (CBN)</td><td>Monetary Policy Rate (MPR)</td><td>Per MPC meeting</td><td>2020–2025</td></tr>
+          <tr><td>Central Bank of Nigeria (CBN)</td><td>FX Reserves (gross, liquid, blocked)</td><td>Monthly</td><td>2020–<span class="npe-end-year">2026</span></td></tr>
+          <tr><td>Central Bank of Nigeria (CBN)</td><td>11-currency buying/central/selling rates</td><td>Monthly</td><td>2020–<span class="npe-end-year">2026</span> (AED: Jan–Apr 2026 only)</td></tr>
           <tr><td>Central Bank of Nigeria (CBN)</td><td>NFEM daily rates</td><td>Daily</td><td>Dec 2024–Apr 2026</td></tr>
           <tr><td>Central Bank of Nigeria (CBN)</td><td>CBN Balance Sheet (6 items)</td><td>Monthly</td><td>2005–2023</td></tr>
           <tr><td>Central Bank of Nigeria (CBN)</td><td>Annual Financial Statement</td><td>Annual</td><td>1960–2012</td></tr>
           <tr><td>Central Bank of Nigeria (CBN)</td><td>Currency in Circulation</td><td>Monthly</td><td>2002–2024</td></tr>
           <tr><td>National Bureau of Statistics (NBS)</td><td>Headline Inflation Rate</td><td>Monthly</td><td>2003–2026</td></tr>
-          <tr><td>National Bureau of Statistics (NBS)</td><td>GDP Growth Rate (%)</td><td>Quarterly</td><td>2020–2026</td></tr>
+          <tr><td>National Bureau of Statistics (NBS)</td><td>GDP Growth Rate (%)</td><td>Quarterly</td><td>2020–2024</td></tr>
           <tr><td>National Bureau of Statistics (NBS)</td><td>Real GDP — 47 Sectors</td><td>Quarterly/Annual</td><td>1981–2024</td></tr>
           <tr><td>World Bank Open Data</td><td>Nominal GDP (USD Billions)</td><td>Annual</td><td>2020–2024</td></tr>
         </tbody>
@@ -129,9 +129,9 @@
     </div>
     <div style="font-family:var(--font-mono);font-size:0.6rem;color:var(--gold);letter-spacing:0.14em;text-transform:uppercase;margin:22px 0 12px;">What it does not do</div>
     <ul style="font-family:var(--font-body);font-size:0.84rem;color:var(--slate);line-height:1.7;padding-left:20px;margin:0;">
-      <li style="margin-bottom:9px;"><strong style="color:var(--white);">Not real-time.</strong> Figures are a manually-ingested snapshot; data is collected by hand from published CBN/NBS/World Bank reports, not through an automated live pipeline.</li>
+      <li style="margin-bottom:9px;"><strong style="color:var(--white);">Not real-time.</strong> An automated daily pipeline pulls from published CBN/NBS/World Bank reports and sources, but each source only publishes on its own schedule (daily, monthly, quarterly), so figures can lag the present by days to months depending on the series.</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">No seasonal adjustment.</strong> Monthly and quarterly series are shown exactly as reported, not deseasonalised.</li>
-      <li style="margin-bottom:9px;"><strong style="color:var(--white);">The forecast is a straight line.</strong> It is a simple OLS extrapolation with no confidence interval — there is no ARIMA, exponential-smoothing or other time-series model.</li>
+      <li style="margin-bottom:9px;"><strong style="color:var(--white);">The forecast is a Holt-Winters exponential-smoothing model</strong> (falling back to Holt's linear trend for short series), with an approximate 95% range — a heuristic uncertainty band (widening with the square root of the forecast horizon), not a formally derived prediction interval. There is no ARIMA or other model beyond this.</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">Correlation is not causation.</strong> The platform measures association only; it does not test causality (no Granger causality, lead/lag or cross-correlation analysis).</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">Short or mixed-frequency comparisons are weaker.</strong> They are flagged, but a correlation over a handful of points, or between a daily and an annual series, should be treated with caution.</li>
       <li style="margin-bottom:0;"><strong style="color:var(--white);">Coverage is bounded by the sources.</strong> Some series end earlier than others (e.g. the annual financial statement stops in 2012), so historical comparisons are limited to what each source publishes.</li>
@@ -158,10 +158,11 @@
 
   <div class="chart-card reveal">
     <div class="chart-card-title">Author</div>
-    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;"><strong style="color:var(--white);">Taoheed Abdulmanan Olaosebikan</strong> — Final Year Project, Department of Computer Science, Caleb University, Imota, Lagos · 2026.<br><a href="https://github.com/ANTD-CR7/nigerian-dashboard" style="color:var(--green-text);">github.com/ANTD-CR7/nigerian-dashboard</a></p>
+    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;"><strong style="color:var(--white);">Taoheed Abdulmanan Olaosebikan</strong> · 2026.<br><a href="https://github.com/ANTD-CR7/nigerian-dashboard" style="color:var(--green-text);">github.com/ANTD-CR7/nigerian-dashboard</a></p>
   </div>
 </div></main>
 <div class="footer-wave-wrap"><svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0,30 C360,58 1080,2 1440,30 L1440,60 L0,60 Z" fill="#050509"/></svg></div>
-<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Caleb University FYP 2026</p><p>Computer Science · COSIS</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div></footer>
+<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a><a href="privacy.html">Privacy</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div></footer>
 <script src="shared.js"></script>
+<script>npeApplyPlatformStats();</script>
 </body></html>

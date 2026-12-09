@@ -1,7 +1,6 @@
 # NPEDATA - AI "ask the data" assistant.
 #
-# Copyright 2026 Taoheed Abdulmanan Olaosebikan (Matric 22/10267,
-# Computer Science, Caleb University, Lagos). Apache-2.0; see LICENSE/NOTICE.
+# Copyright 2026 Taoheed Abdulmanan Olaosebikan. Apache-2.0; see LICENSE/NOTICE.
 # Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966
 #
 # The assistant is deliberately grounded: it retrieves real figures from the
@@ -40,15 +39,20 @@ def key_configured() -> bool:
 
 
 def match_indicators(question: str, indicators: dict, limit: int = 6) -> list[str]:
-    """Pick indicators whose id or name tokens appear in the question."""
+    """Pick indicators whose id or name tokens appear in the question.
+
+    Curated aliases run FIRST, not last: with dozens of similarly-named
+    indicators now in the platform (the inflation breakdown, CBN money
+    market/discount-window families), a generic substring scan can match
+    many near-duplicates of one concept mentioned in the question (e.g.
+    seven different "inflation_*" indicators) and fill the whole `limit`
+    before a different concept the question also mentions (e.g. "naira" ->
+    exchange_rate) ever gets a chance, since that only happens via alias
+    fallback. Running aliases first guarantees each distinct concept the
+    question names gets represented before the generic scan piles on
+    near-duplicates of whichever concept happens to match the most names."""
     q = question.lower()
     hits = []
-    for iid, meta in indicators.items():
-        name = str(meta.get("name", "")).lower()
-        toks = [iid.replace("_", " "), iid] + [t for t in name.split() if len(t) > 3]
-        if any(t and t in q for t in toks):
-            hits.append(iid)
-    # a few sensible fallbacks by keyword
     aliases = {
         "inflation": "inflation", "naira": "exchange_rate", "exchange": "exchange_rate",
         "dollar": "exchange_rate", "gdp": "gdp", "growth": "gdp", "reserves": "fx_reserves",
@@ -56,6 +60,15 @@ def match_indicators(question: str, indicators: dict, limit: int = 6) -> list[st
     }
     for kw, iid in aliases.items():
         if kw in q and iid in indicators and iid not in hits:
+            hits.append(iid)
+    for iid, meta in indicators.items():
+        if len(hits) >= limit:
+            break
+        if iid in hits:
+            continue
+        name = str(meta.get("name", "")).lower()
+        toks = [iid.replace("_", " "), iid] + [t for t in name.split() if len(t) > 3]
+        if any(t and t in q for t in toks):
             hits.append(iid)
     return hits[:limit]
 
@@ -89,7 +102,7 @@ def call_anthropic(user_content: str, api_key: str, model: str = None,
             detail = json.loads(detail).get("error", {}).get("message", detail)
         except (ValueError, AttributeError):
             pass
-        raise RuntimeError(f"Anthropic API {e.code}: {detail[:300]}")
+        raise RuntimeError(f"Anthropic API {e.code}: {detail[:300]}") from e
     text = "".join(block.get("text", "") for block in data.get("content", []) if block.get("type") == "text")
     return {"text": text.strip(), "model": data.get("model"), "usage": data.get("usage")}
 
