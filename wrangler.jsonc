@@ -5,8 +5,15 @@
   "observability": {
     "enabled": true
   },
+  // Audit #94: this pointed at offline_backup/, a stale full copy of the
+  // frontend removed as dead weight in an earlier pass (audit #38) -- every
+  // Workers Build since has failed outright (directory doesn't exist),
+  // which is why the Cloudflare mirror has been stuck on an old build and
+  // every PR's "Workers Builds: npedata" check has shown red. The live
+  // frontend lives in project/frontend/ (same directory Netlify deploys
+  // from) -- point the mirror at the real, current source instead.
   "assets": {
-    "directory": "offline_backup"
+    "directory": "project/frontend"
   },
   "compatibility_flags": [
     "nodejs_compat"
