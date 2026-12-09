@@ -2050,6 +2050,9 @@ def test_collector_runner_upsert_writes_vintage_before_observation(monkeypatch):
         def __init__(self, name):
             self.name = name
 
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+        def range(self, *a, **k): return self
         def insert(self, *a, **k): return self
         def upsert(self, *a, **k): return self
 
@@ -2068,8 +2071,8 @@ def test_collector_runner_upsert_writes_vintage_before_observation(monkeypatch):
     rows = [{"indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8, "source": "NBS"}]
     written = runner._upsert(rows)
 
-    assert written == 1
-    assert order == ["observation_vintages", "observations"]
+    assert written == 1  # no existing row for this (id, date) -> new, written
+    assert order == ["observations", "observation_vintages", "observations"]
 
 
 def test_collector_runner_upsert_chunks_large_batches(monkeypatch):
@@ -2087,6 +2090,10 @@ def test_collector_runner_upsert_chunks_large_batches(monkeypatch):
     class _Query:
         def __init__(self, name):
             self.name = name
+
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+        def range(self, *a, **k): return self
 
         def insert(self, payload):
             calls.append((self.name, len(payload)))
@@ -2118,6 +2125,102 @@ def test_collector_runner_upsert_chunks_large_batches(monkeypatch):
         ("observation_vintages", 500), ("observations", 500),
         ("observation_vintages", 200), ("observations", 200),
     ]
+
+
+def test_collector_runner_upsert_skips_rows_whose_value_is_unchanged(monkeypatch):
+    """Audit #29/#122: every connector re-fetches its full history on every
+    run, so writing every row unconditionally reinserted full history into
+    observation_vintages daily (>70k rows/day observed, >25M/year). Only
+    rows whose value actually differs from what's already stored (or that
+    are new) should reach vintages/observations."""
+    from collectors import runner
+
+    monkeypatch.setenv("NPE_COLLECT_WRITE", "true")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-service-key")
+
+    writes = []
+
+    class _Query:
+        def __init__(self, name):
+            self.name = name
+
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+        def range(self, *a, **k): return self
+
+        def insert(self, payload):
+            writes.append((self.name, payload))
+            return self
+
+        def upsert(self, payload, on_conflict=None):
+            writes.append((self.name, payload))
+            return self
+
+        def execute(self):
+            class R:
+                data = [
+                    {"indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8},
+                    {"indicator_id": "inflation", "obs_date": "2025-02-01", "value": 15.4},
+                ]
+            return R()
+
+    class _FakeClient:
+        def table(self, name):
+            return _Query(name)
+
+    monkeypatch.setattr("supabase.create_client", lambda url, key: _FakeClient())
+
+    rows = [
+        {"indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8, "source": "NBS"},  # unchanged
+        {"indicator_id": "inflation", "obs_date": "2025-02-01", "value": 16.1, "source": "NBS"},  # revised
+        {"indicator_id": "inflation", "obs_date": "2025-03-01", "value": 14.1, "source": "NBS"},  # new
+    ]
+    written = runner._upsert(rows)
+
+    assert written == 2  # the unchanged 2025-01-01 row is skipped entirely
+    written_dates = {r["obs_date"] for _, payload in writes for r in payload}
+    assert written_dates == {"2025-02-01", "2025-03-01"}
+
+
+def test_collector_runner_fetch_existing_values_paginates_past_1000_rows(monkeypatch):
+    """PostgREST caps a single select at 1,000 rows by default. A connector
+    with a longer history than that (e.g. the exchange-rate feed's ~5,000
+    rows per currency) must have every existing row considered, not just
+    the first page -- otherwise rows past the first page would look "new"
+    every run and get rewritten/re-vintaged even when unchanged."""
+    import datetime as _dt
+
+    from collectors import runner
+
+    base = _dt.date(2020, 1, 1)
+    all_existing = [
+        {"indicator_id": "x", "obs_date": (base + _dt.timedelta(days=i)).isoformat(), "value": float(i)}
+        for i in range(1500)
+    ]
+
+    class _Query:
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+
+        def range(self, start, end):
+            self._start, self._end = start, end
+            return self
+
+        def execute(self):
+            class R:
+                pass
+            r = R()
+            r.data = all_existing[self._start:self._end + 1]
+            return r
+
+    class _FakeClient:
+        def table(self, name):
+            return _Query()
+
+    existing = runner._fetch_existing_values(_FakeClient(), {"x"})
+    assert len(existing) == 1500
+    assert existing[("x", all_existing[1499]["obs_date"])] == 1499.0
 
 
 def test_collector_runner_write_failure_in_one_connector_does_not_abort_others(tmp_path, monkeypatch):
