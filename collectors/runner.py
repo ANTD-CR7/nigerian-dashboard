@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 
 import validation
+from indicators_config import INDICATORS
 
 from .base import normalize
 from .budget_office import BudgetOfficeConnector
@@ -81,6 +82,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
     all_flagged = []
     all_rejected = []
     written = 0
+    units = {iid: meta.get("unit") for iid, meta in INDICATORS.items()}
 
     for c in connectors:
         # One failing connector (e.g. a broken scraper) must not abort the whole
@@ -106,7 +108,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
         if validate_mode == "off":
             to_write = clean
         else:
-            accepted, flagged, rejected, vreport = validation.validate_batch(clean)
+            accepted, flagged, rejected, vreport = validation.validate_batch(clean, units=units)
             total_flagged += len(flagged)
             total_rejected += len(rejected)
             all_flagged.extend(vreport["flagged_detail"])
