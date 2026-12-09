@@ -3087,7 +3087,7 @@ def test_root_endpoint_list_and_version_are_derived_not_hardcoded(monkeypatch):
     r = client.get("/")
     body = r.json()
     assert body["version"] == main.app.version
-    assert body["endpoints"] == main._registered_api_v1_paths()
+    assert body["endpoints"] == main._registered_api_v1_paths(main.app)
     assert len(body["endpoints"]) >= 20  # sanity: not an empty/stale list
     assert all(p.startswith("/api/v1") for p in body["endpoints"])
 
