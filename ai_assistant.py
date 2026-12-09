@@ -1,7 +1,6 @@
 # NPEDATA - AI "ask the data" assistant.
 #
-# Copyright 2026 Taoheed Abdulmanan Olaosebikan (Matric 22/10267,
-# Computer Science, Caleb University, Lagos). Apache-2.0; see LICENSE/NOTICE.
+# Copyright 2026 Taoheed Abdulmanan Olaosebikan. Apache-2.0; see LICENSE/NOTICE.
 # Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966
 #
 # The assistant is deliberately grounded: it retrieves real figures from the
