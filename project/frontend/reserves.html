@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -9,20 +9,20 @@
 <meta charset="UTF-8">
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Nigeria's gross, liquid and blocked foreign exchange reserves, 2020–2026. From the Nigerian Public Economic Data Aggregation and Analytics Platform.">
+<meta name="description" content="Nigeria's gross, liquid and blocked foreign exchange reserves, 2020 to present. From the Nigerian Public Economic Data Aggregation and Analytics Platform.">
 <meta name="theme-color" content="#07080D">
 <link rel="canonical" href="https://antd-cr7.github.io/nigerian-dashboard/reserves.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NPEDATA">
 <meta property="og:title" content="FX Reserves — NPEDATA">
-<meta property="og:description" content="Nigeria's gross, liquid and blocked foreign exchange reserves, 2020–2026. From the Nigerian Public Economic Data Aggregation and Analytics Platform.">
+<meta property="og:description" content="Nigeria's gross, liquid and blocked foreign exchange reserves, 2020 to present. From the Nigerian Public Economic Data Aggregation and Analytics Platform.">
 <meta property="og:url" content="https://antd-cr7.github.io/nigerian-dashboard/reserves.html">
 <meta property="og:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="FX Reserves — NPEDATA">
-<meta name="twitter:description" content="Nigeria's gross, liquid and blocked foreign exchange reserves, 2020–2026. From the Nigerian Public Economic Data Aggregation and Analytics Platform.">
+<meta name="twitter:description" content="Nigeria's gross, liquid and blocked foreign exchange reserves, 2020 to present. From the Nigerian Public Economic Data Aggregation and Analytics Platform.">
 <meta name="twitter:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
 <title>FX Reserves — NPEDATA</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=IBM+Plex+Mono:wght@300;400;500&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -55,7 +55,7 @@
 <section class="page-hero"><div class="container">
   <div class="page-breadcrumb"><a href="index.html">NPEDATA</a> / CBN Data / FX Reserves</div>
   <h1>Foreign Exchange Reserves</h1><div class="page-hero-rule"></div>
-  <p>Gross, liquid and blocked reserves — Central Bank of Nigeria · 2020–2026</p>
+  <p>Gross, liquid and blocked reserves — Central Bank of Nigeria · 2020–<span class="npe-end-year">2026</span></p>
 </div></section>
 <div class="last-updated" id="last-updated">Loading…</div>
 <main class="page-content"><div class="container">
@@ -73,12 +73,12 @@
       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
     </div>
   </div>
-  <div class="chart-card reveal"><div class="chart-card-title">Gross and Liquid Reserves — 2020–2026 (USD Billions)</div><div class="chart-takeaway"><div class="takeaway-stat"><span class="takeaway-value" id="tk-res-value">—</span><span class="takeaway-change" id="tk-res-change"></span><span class="takeaway-meta" id="tk-res-meta">Loading…</span></div><p class="takeaway-story"><strong>What this shows:</strong> Nigeria's gross foreign-exchange reserves. They fell to a <strong>$32.5B</strong> low in April 2024, then recovered to <strong id="res-takeaway-recovery">the latest figure</strong> — a bigger buffer to defend the Naira.</p><div class="takeaway-divider"></div></div><div class="chart-wrap-lg"><div class="chart-loading" id="loading-main">Loading…</div><canvas id="chart-main" style="display:none" aria-label="Gross and liquid foreign exchange reserves over time" role="img"></canvas></div><div class="dual-legend"><span><span class="dot" style="background:#4FC3F7"></span>Gross Reserves</span><span><span class="dot" style="background:#008751"></span>Liquid Reserves</span></div><button class="btn-chart-reset" id="reset-main">↺ Reset Zoom</button><a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/fx_reserves" download>⬇ Download CSV</a><div class="source-note">Source: CBN Foreign Exchange Reserves Data</div></div>
+  <div class="chart-card reveal"><div class="chart-card-title">Gross and Liquid Reserves — 2020–<span class="npe-end-year">2026</span> (USD Billions)</div><div class="chart-takeaway"><div class="takeaway-stat"><span class="takeaway-value" id="tk-res-value">—</span><span class="takeaway-change" id="tk-res-change"></span><span class="takeaway-meta" id="tk-res-meta">Loading…</span></div><p class="takeaway-story"><strong>What this shows:</strong> Nigeria's gross foreign-exchange reserves. They fell to a <strong>$32.5B</strong> low in April 2024, then recovered to <strong id="res-takeaway-recovery">the latest figure</strong> — a bigger buffer to defend the Naira.</p><div class="takeaway-divider"></div></div><div class="chart-wrap-lg"><div class="chart-loading" id="loading-main">Loading…</div><canvas id="chart-main" style="display:none" aria-label="Gross and liquid foreign exchange reserves over time" role="img"></canvas></div><div class="dual-legend"><span><span class="dot" style="background:#4FC3F7"></span>Gross Reserves</span><span><span class="dot" style="background:#008751"></span>Liquid Reserves</span></div><button class="btn-chart-reset" id="reset-main">↺ Reset Zoom</button><a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/fx_reserves" download>⬇ Download CSV</a><div class="source-note">Source: CBN Foreign Exchange Reserves Data</div></div>
   <div class="chart-card reveal"><div class="chart-card-title">Blocked Reserves and Block Percentage</div><p class="chart-context">Blocked reserves are foreign exchange under lien or encumbrance — unavailable for the CBN to deploy even though they count toward gross reserves. <strong>Block %</strong> is CBN's own reported figure, not recomputed from the blocked/gross values shown here — confirmed directly against CBN's source feed, it updates at a coarser step than the daily dollar figures, so it can stay flat for several days while blocked and gross both move (audit #21).</p><div class="chart-wrap"><div class="chart-loading" id="loading-blocked">Loading…</div><canvas id="chart-blocked" style="display:none" aria-label="Blocked reserves and block percentage over time" role="img"></canvas></div><div class="source-note">Blocked = assets under lien/encumbrance · Block % = CBN's own reported figure, not independently recomputed · Source: CBN</div></div>
   <div class="chart-card reveal"><div class="chart-card-title">Monthly Reserves Data</div><div id="loading-table" style="padding:16px;font-family:var(--font-mono);font-size:0.75rem;color:var(--slate);">Loading…</div><div class="data-table-wrap"><table class="data-table" id="res-table" style="display:none"><thead><tr><th>Month</th><th class="num">Gross (USD Bn)</th><th class="num">Liquid (USD Bn)</th><th class="num">Blocked (USD Bn)</th><th class="num">Block %</th><th>MoM Change</th></tr></thead><tbody id="res-tbody"></tbody></table></div></div>
 </div></main>
 <div class="footer-wave-wrap"><svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0,30 C360,58 1080,2 1440,30 L1440,60 L0,60 Z" fill="#050509"/></svg></div>
-<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Caleb University FYP 2026</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div></footer>
+<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div></footer>
 <script>
 const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';

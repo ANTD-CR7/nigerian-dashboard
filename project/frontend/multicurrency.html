@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Author: Taoheed Abdulmanan Olaosebikan (Matric 22/10267), Caleb University, Lagos.
+  <!-- Author: Taoheed Abdulmanan Olaosebikan.
        (c) 2026, Apache-2.0 licensed. Provenance fingerprint 3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966 -->
   <meta name="author" content="Taoheed Abdulmanan Olaosebikan">
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
@@ -55,7 +55,7 @@
 <section class="page-hero"><div class="container">
   <div class="page-breadcrumb"><a href="index.html">NPEDATA</a> / Currency / Multi-Currency</div>
   <h1>Multi-Currency Exchange Rates</h1><div class="page-hero-rule"></div>
-  <p>CBN buying, central and selling rates for 11 currencies — 2020–2026</p>
+  <p>CBN buying, central and selling rates for 11 currencies — 2020–<span class="npe-end-year">2026</span></p>
 </div></section>
 <div class="last-updated" id="last-updated">Loading…</div>
 <main class="page-content"><div class="container">
@@ -69,7 +69,7 @@
       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="filter-status">Full range loaded</strong></section>
     </div>
   </div>
-  <div class="chart-card reveal"><div class="chart-card-title">Current Rates — Latest Available (NGN per unit)</div><div id="loading-table" style="padding:16px;font-family:var(--font-mono);font-size:0.75rem;color:var(--slate);">Loading CBN rates…</div><div class="data-table-wrap"><table class="data-table" id="rates-table" style="display:none"><thead><tr><th>Currency</th><th class="num">Buying Rate</th><th class="num">Central Rate</th><th class="num">Selling Rate</th></tr></thead><tbody id="rates-tbody"></tbody></table></div><div class="source-note">Source: CBN Official Exchange Rates · 2020–2026</div></div>
+  <div class="chart-card reveal"><div class="chart-card-title">Current Rates — Latest Available (NGN per unit)</div><div id="loading-table" style="padding:16px;font-family:var(--font-mono);font-size:0.75rem;color:var(--slate);">Loading CBN rates…</div><div class="data-table-wrap"><table class="data-table" id="rates-table" style="display:none"><thead><tr><th>Currency</th><th class="num">Buying Rate</th><th class="num">Central Rate</th><th class="num">Selling Rate</th></tr></thead><tbody id="rates-tbody"></tbody></table></div><div class="source-note">Source: CBN Official Exchange Rates · 2020–<span class="npe-end-year">2026</span></div></div>
   <div class="chart-card reveal"><div class="chart-card-title">Historical Trend — NGN/USD, NGN/GBP, NGN/EUR (Central Rate)</div><p class="chart-context">CBN official buying, central, and selling rates for 11 currencies — all impacted simultaneously by the June 2023 FX reform.</p><div class="chart-wrap-lg"><div class="chart-loading" id="loading-trend">Loading…</div><canvas id="chart-trend" style="display:none" aria-label="Historical trend of NGN/USD, NGN/GBP and NGN/EUR central rates" role="img"></canvas></div><div class="dual-legend" id="trend-legend" style="cursor:pointer;"><span data-idx="0"><span class="dot" style="background:#00C896"></span>NGN/USD</span><span data-idx="1"><span class="dot" style="background:#F4A017"></span>NGN/GBP</span><span data-idx="2"><span class="dot" style="background:#4a9eff"></span>NGN/EUR</span></div><button class="btn-chart-reset" id="reset-trend">↺ Reset Zoom</button><div class="source-note">Click a legend item to toggle that currency on/off the chart.</div></div>
   <div class="chart-card reveal"><div class="chart-card-title">Currency History — Select a Currency</div>
     <p class="chart-context">The line is the CBN's <strong>central rate</strong>. The buying and selling rates sit within about 0.1% of it — far too close to separate on this axis — so instead of drawing three lines that overlap into one, the lower panel isolates the <strong>buy–sell spread</strong> (the CBN's dealing margin) on its own scale. Exact buying, central and selling values are in the table at the top of the page.</p>
@@ -90,7 +90,7 @@
   </div>
 </div></main>
 <div class="footer-wave-wrap"><svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0,30 C360,58 1080,2 1440,30 L1440,60 L0,60 Z" fill="#050509"/></svg></div>
-<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Caleb University FYP 2026</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan · Caleb University</span><span>Data: CBN · NBS · World Bank</span></div></footer>
+<footer><div class="footer-inner"><div class="footer-brand"><span class="logo-text">NP<span style="color:var(--green)">E</span>DATA</span><p>An open platform for Nigeria's public economic data.</p></div><div><h2>Data</h2><a href="gdp.html">GDP Growth</a><a href="inflation.html">Inflation</a><a href="exchange_rate.html">Exchange Rate</a><a href="reserves.html">FX Reserves</a></div><div><h2>Sources</h2><a href="data_sources.html#cbn">Central Bank of Nigeria (CBN)</a><a href="data_sources.html#nbs">National Bureau of Statistics (NBS)</a><a href="data_sources.html#worldbank">World Bank Open Data</a></div><div><h2>Project</h2><p>Open-source, built by one developer.</p><a href="https://github.com/ANTD-CR7/nigerian-dashboard">GitHub Repository</a><a href="status.html">System Status</a></div></div><div class="footer-bottom"><span>© 2026 Taoheed Abdulmanan Olaosebikan</span><span>Data: CBN · NBS · World Bank</span></div></footer>
 <script>
 const SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
@@ -115,7 +115,7 @@ function drawSingleChart(currency){
   if(singleChart)singleChart.destroy();
   const labels=rates.central.map(d=>fmt(d.obs_date));
   singleChart=new Chart(canvas,{data:{labels,datasets:[{type:'line',label:'Central rate',data:rates.central.map(d=>d.value),borderColor:'#4FC3F7',backgroundColor:ctx=>mkGrad(ctx.chart,'rgba(79,195,247,0.13)','rgba(79,195,247,0)'),borderWidth:2.5,pointRadius:0,pointHoverRadius:6,pointHoverBackgroundColor:'#4FC3F7',pointHoverBorderColor:'#fff',pointHoverBorderWidth:2,tension:0.35,fill:true}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},hover:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{...TIP,callbacks:{title:i=>i[0].label,label:ctx=>`Central rate: NGN ${ctx.parsed.y.toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2})}`}},zoom:ZOOM},scales:{y:{...SY,title:{display:true,text:`NGN per ${currency.toUpperCase()}`,color:'rgba(245,240,232,0.4)',font:{size:11}}},x:{...SX,ticks:{...SX.ticks,maxTicksLimit:14}}}}});
-  document.getElementById('single-source').textContent=`Source: CBN Official Exchange Rates · ${CURRENCY_NAMES[currency]||currency.toUpperCase()} · Central rate 2020–2026 · buy/sell spread shown below`;
+  document.getElementById('single-source').textContent=`Source: CBN Official Exchange Rates · ${CURRENCY_NAMES[currency]||currency.toUpperCase()} · Central rate 2020–${new Date().getFullYear()} · buy/sell spread shown below`;
   attachEndLabels('chart-single', v=>'₦'+Number(v).toLocaleString('en-US',{maximumFractionDigits:v<100?2:0}));
   drawSpreadChart(currency,rates,labels);
 }
