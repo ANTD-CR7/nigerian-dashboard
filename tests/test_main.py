@@ -2103,6 +2103,45 @@ def test_collector_runner_applies_unit_aware_range_checks(tmp_path):
     assert summary["flagged"] == 1
 
 
+def test_upsert_raises_loudly_when_write_requested_but_service_key_missing(monkeypatch):
+    """Regression for a real incident: a missing SUPABASE_SERVICE_KEY repo
+    secret let the scheduled collector report "success" for ~2 weeks while
+    silently writing zero rows, because _upsert() used to `return 0` on
+    missing credentials with no exception and no log line. Once a write is
+    actually requested (NPE_COLLECT_WRITE=true), a missing/invalid
+    credential must raise, not silently no-op."""
+    from collectors import runner
+
+    monkeypatch.setenv("NPE_COLLECT_WRITE", "true")
+    monkeypatch.delenv("SUPABASE_SERVICE_KEY", raising=False)
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    rows = [{"indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8, "source": "NBS"}]
+    with pytest.raises(RuntimeError, match="SUPABASE_SERVICE_KEY"):
+        runner._upsert(rows)
+
+
+def test_collector_runner_fails_the_job_when_a_requested_write_errors(tmp_path, monkeypatch, capsys):
+    """main()'s CLI entry must exit non-zero (failing the GitHub Actions job,
+    which GitHub emails the repo owner about by default) when --write was
+    passed but every connector's write raised -- instead of exiting 0 and
+    looking identical to an ordinary day with nothing new to write."""
+    from collectors import runner
+    from collectors.base import Connector
+
+    class _Mock(Connector):
+        name = "mock"
+        def fetch(self, start_year=2015):
+            yield {"indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8, "source": "Mock"}
+
+    monkeypatch.setenv("NPE_COLLECT_WRITE", "true")
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_KEY", raising=False)
+    monkeypatch.setattr(runner, "DEFAULT_CONNECTORS", [_Mock()])
+    monkeypatch.setattr("sys.argv", ["collectors.runner", "--write", "--out", str(tmp_path)])
+    with pytest.raises(SystemExit):
+        runner.main()
+
+
 def test_collector_runner_upsert_writes_vintage_before_observation(monkeypatch):
     """The Ledger's vintage-first ordering must hold in the automated
     collector path too, not just the API's manual ingestion path."""
