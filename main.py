@@ -1775,12 +1775,33 @@ class AskRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=500)
 
 
+def _ask_enabled() -> bool:
+    # Audit #136: the configured Anthropic key was out of credits, so every
+    # call hung ~37s then 502'd for anonymous callers -- a broken feature,
+    # not a working one. Audit #138/#139: even funded, the endpoint had no
+    # auth and no concurrency cap, so a funded key is itself a cost/DoS
+    # exposure armed by nothing but an empty wallet. Decision: keep /ask
+    # offline until both are true -- the key is funded *and* real auth
+    # (not just the best-effort NPE_API_KEYS/IP rate-limit below) is in
+    # front of it. Flip this on deliberately when that's done; don't let a
+    # key alone silently re-enable a feature that was pulled for safety.
+    return os.environ.get("NPE_ASK_ENABLED", "false").strip().lower() in ("1", "true", "yes")
+
+
 @app.post("/api/v1/ask")
 def ask_the_data(request: Request, body: AskRequest):
     """Natural-language questions answered strictly from real platform figures.
     Retrieves the relevant indicators, hands the figures to the model, and
-    instructs it to answer only from them and cite each one. Returns 503 if no
-    ANTHROPIC_API_KEY is configured, so the rest of the API is unaffected."""
+    instructs it to answer only from them and cite each one. Returns 503 if
+    disabled (see _ask_enabled) or if no ANTHROPIC_API_KEY is configured, so
+    the rest of the API is unaffected."""
+    if not _ask_enabled():
+        raise HTTPException(
+            status_code=503,
+            detail="The AI assistant is temporarily disabled (audit #136-139: "
+                   "pending a funded key and real authentication in front of it). "
+                   "Every other endpoint is unaffected.",
+        )
     if not ai_assistant.key_configured():
         raise HTTPException(status_code=503, detail="AI assistant not configured (set ANTHROPIC_API_KEY).")
 
