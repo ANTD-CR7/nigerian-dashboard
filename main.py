@@ -1446,11 +1446,23 @@ def get_cbn_balance_sheet(request: Request, start: str | None = Query(default="2
 def get_analytics(request: Request):
     inf_data = fetch("inflation", "2020-01-01", None)
     fx_data = fetch("exchange_rate", "2020-01-01", None)
-    inf_map = {d["obs_date"]: d["value"] for d in inf_data}
-    fx_map = {d["obs_date"]: d["value"] for d in fx_data}
-    common = sorted(set(inf_map) & set(fx_map))
-    inf_vals = [inf_map[d] for d in common]
-    fx_vals = [fx_map[d] for d in common]
+    # Audit #46: inflation is one value per calendar month; exchange_rate is
+    # daily. Intersecting exact date strings only matched a month at all
+    # when exchange_rate happened to have an observation on the 1st (not
+    # always a trading day -- a few months were silently dropped), and even
+    # then compared inflation's whole-month figure against a single
+    # arbitrary day's rate, not anything representative of that month.
+    # Average exchange_rate into one value per month first, so both sides
+    # of the correlation are the same frequency and the same kind of figure.
+    fx_by_month: dict[str, list[float]] = {}
+    for d in fx_data:
+        fx_by_month.setdefault(d["obs_date"][:7], []).append(d["value"])
+    fx_monthly = {month: statistics.mean(vals) for month, vals in fx_by_month.items()}
+    inf_by_month = {d["obs_date"][:7]: d["value"] for d in inf_data}
+    common_months = sorted(set(inf_by_month) & set(fx_monthly))
+    inf_vals = [inf_by_month[m] for m in common_months]
+    fx_vals = [fx_monthly[m] for m in common_months]
+    common = common_months
     # Audit #45: no overlapping dates crashed with an unhandled 500 (max()
     # on an empty list) instead of a graceful response.
     if not common:
@@ -1482,8 +1494,11 @@ def get_analytics(request: Request):
             "n": len(common),
             "interpretation": f"A Pearson r of {r} indicates a {strength} {direction} association between headline inflation and the NGN/USD rate over this period. Correlation does not by itself establish causation.",
         },
-        "inflation_peak": {"value": max(inf_vals), "date": common[inf_vals.index(max(inf_vals))]},
-        "exchange_rate_peak": {"value": max(fx_vals), "date": common[fx_vals.index(max(fx_vals))]},
+        "inflation_peak": {"value": max(inf_vals), "month": common[inf_vals.index(max(inf_vals))]},
+        # exchange_rate_peak.value is now the monthly average, not a single
+        # day's rate (see the #46 fix above), so "month" (not "date") says
+        # what it actually is.
+        "exchange_rate_peak": {"value": round(max(fx_vals), 4), "month": common[fx_vals.index(max(fx_vals))], "note": "Monthly average of the daily exchange_rate series."},
         "source": "CBN, NBS",
         "_links": hypermedia(request, "/api/v1/analytics", related=["inflation", "exchange_rate", "coverage"]),
     }
