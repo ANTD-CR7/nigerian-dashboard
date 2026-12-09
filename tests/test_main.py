@@ -568,10 +568,24 @@ def test_ai_build_user_message_embeds_figures():
 
 def test_ask_route_503_without_key(monkeypatch):
     from fastapi.testclient import TestClient
+    monkeypatch.setenv("NPE_ASK_ENABLED", "true")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     client = TestClient(main.app)
     r = client.post("/api/v1/ask", json={"question": "What is inflation?"})
     assert r.status_code == 503
+
+
+def test_ask_disabled_by_default(monkeypatch):
+    """Audit #136-139: /ask stays off (regardless of key configuration)
+    until explicitly re-enabled with NPE_ASK_ENABLED, so a funded key alone
+    can't silently bring back an endpoint pulled for cost/DoS/auth reasons."""
+    from fastapi.testclient import TestClient
+    monkeypatch.delenv("NPE_ASK_ENABLED", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    client = TestClient(main.app)
+    r = client.post("/api/v1/ask", json={"question": "What is inflation?"})
+    assert r.status_code == 503
+    assert "disabled" in r.json()["detail"].lower()
 
 
 # --- Automated collection framework (collectors/) ---
@@ -2292,13 +2306,14 @@ def test_api_open_by_default_no_auth(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
     client = _client_stubbed(monkeypatch)
-    # no key required: /ask reaches the 503 (AI-not-configured), not a 401
+    # no key required: /ask reaches its 503 (disabled by default), not a 401
     assert client.post("/api/v1/ask", json={"question": "hello there"}).status_code == 503
 
 
 def test_api_key_required_when_configured(monkeypatch):
     monkeypatch.setenv("NPE_API_KEYS", "k1,k2")
     monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    monkeypatch.setenv("NPE_ASK_ENABLED", "true")
     client = _client_stubbed(monkeypatch)
     assert client.post("/api/v1/ask", json={"question": "hello there"}).status_code == 401
     ok = client.post("/api/v1/ask", json={"question": "hello there"}, headers={"X-API-Key": "k1"})
@@ -2322,6 +2337,7 @@ def test_ask_has_its_own_much_stricter_rate_limit(monkeypatch):
     actually trips."""
     monkeypatch.delenv("NPE_API_KEYS", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("NPE_ASK_ENABLED", "true")
     monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
     monkeypatch.setenv("NPE_ASK_RATE_LIMIT_PER_MIN", "2")
     client = _client_stubbed(monkeypatch)
@@ -2337,6 +2353,7 @@ def test_ask_caches_identical_questions_without_a_second_paid_call(monkeypatch):
     the paid Anthropic API a second time."""
     monkeypatch.delenv("NPE_API_KEYS", raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    monkeypatch.setenv("NPE_ASK_ENABLED", "true")
     monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
     monkeypatch.setenv("NPE_ASK_RATE_LIMIT_PER_MIN", "1000")
     main._CACHE.clear()
