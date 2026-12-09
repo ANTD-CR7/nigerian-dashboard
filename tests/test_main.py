@@ -2456,6 +2456,26 @@ def test_hypermedia_indicator_adds_analytics_and_export():
     assert links["export_csv"]["href"].endswith("/api/v1/export/gdp_growth")
 
 
+def test_inflation_endpoint_core_field_uses_nbs_definition_of_core(monkeypatch):
+    """Audit #118: NBS's own CPI report headlines "all items less farm
+    produce AND energy" as Core Inflation (verified live against the
+    official Dec 2024 report: NBS states 29.28%, matching the
+    inflation_core_energy indicator; inflation_core -- "less farm produce"
+    only -- was a different, unlabelled 28.40% series). The "core" field
+    must fetch inflation_core_energy, not inflation_core."""
+    requested_ids = []
+
+    def fake_fetch(indicator_id, start, end):
+        requested_ids.append(indicator_id)
+        return []
+
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    main.get_inflation(_FakeRequest(), start="2020-01-01", end=None)
+
+    assert "inflation_core_energy" in requested_ids
+    assert "inflation_core" not in requested_ids
+
+
 def test_hypermedia_related_and_extra_links_resolve():
     links = main.hypermedia(
         _FakeRequest(), "/api/v1/analytics/inflation",

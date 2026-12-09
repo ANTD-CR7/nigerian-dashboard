@@ -1369,7 +1369,14 @@ def get_gdp(request: Request, start: str | None = Query(default="2020-01-01"), e
 
 @app.get("/api/v1/inflation")
 def get_inflation(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
-    return {"headline": fetch("inflation", start, end), "food": fetch("inflation_food", start, end), "core": fetch("inflation_core", start, end), "unit": "Percent year-on-year", "source": "NBS CPI Report",
+    # Audit #118: "core" was pointed at inflation_core ("all items less farm
+    # produce"), which isn't what NBS itself calls Core Inflation -- NBS's
+    # own CPI report headlines "all items less farm produce AND energy" as
+    # Core Inflation (verified against the official Dec 2024 report: NBS
+    # states 29.28%, exactly matching inflation_core_energy; inflation_core
+    # was 28.40%, a different, unlabelled series). Point "core" at the
+    # series that actually matches NBS's own definition and published figure.
+    return {"headline": fetch("inflation", start, end), "food": fetch("inflation_food", start, end), "core": fetch("inflation_core_energy", start, end), "unit": "Percent year-on-year", "source": "NBS CPI Report",
             "_links": hypermedia(request, "/api/v1/inflation", indicator="inflation", related=["summary", "coverage"])}
 
 
