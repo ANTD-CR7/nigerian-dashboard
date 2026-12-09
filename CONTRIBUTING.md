@@ -1,7 +1,7 @@
 # Contributing to NPEDATA
 
-Thanks for your interest — this started as a Final Year Project, but issues and PRs
-from outside are welcome. A few things that make contributing here smoother:
+Thanks for your interest — this is a single-developer open-source project, and issues and
+PRs from outside are welcome. A few things that make contributing here smoother:
 
 ## Before you open a PR
 
