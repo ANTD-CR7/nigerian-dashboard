@@ -1,8 +1,7 @@
 # NPEDATA - Nigerian Public Economic Data Aggregation and Analytics Platform
 # FastAPI Open API backend.
 #
-# Copyright 2026 Taoheed Abdulmanan Olaosebikan (Matric 22/10267,
-# Computer Science, Caleb University, Lagos). All original code by the author.
+# Copyright 2026 Taoheed Abdulmanan Olaosebikan. All original code by the author.
 #
 # Licensed under the Apache License, Version 2.0; see the LICENSE and NOTICE
 # files distributed with this work. You may obtain a copy of the License at
@@ -1296,8 +1295,8 @@ LLMS_TXT = """# NPEDATA — Nigerian Public Economic Data Aggregation and Analyt
 ## Summary
 NPEDATA aggregates Nigerian public economic data from the Central Bank of Nigeria (CBN), the National
 Bureau of Statistics (NBS), and the World Bank into one interactive dashboard, with a free, open,
-no-authentication REST API for programmatic and AI-agent access. Final Year Project, Department of
-Computer Science, Caleb University, Imota, Lagos, Nigeria (2026). Author: Taoheed Abdulmanan Olaosebikan.
+no-authentication REST API for programmatic and AI-agent access. Open-source, built and maintained
+by a single developer. Author: Taoheed Abdulmanan Olaosebikan.
 
 Scope is strictly Nigeria — no other countries' data is included.
 
@@ -1322,9 +1321,9 @@ cross-correlation), /reconcile (which concepts have more than one institution's 
 never a winner, never an average), /coverage, /export/{indicator_id} (CSV).
 Most accept optional start/end date query params (ISO 8601). Interactive docs at /docs.
 
-A demo-safe data-ingestion path also exists (POST /api/v1/observations, /api/v1/ingest/csv) for the
-Data Validation Layer of the FYP: rows are always validated and normalized, but only written to the
-live database when the server-side ALLOW_DATA_WRITES flag is enabled (disabled by default).
+A demo-safe data-ingestion path also exists (POST /api/v1/observations, /api/v1/ingest/csv): rows are
+always validated and normalized, but only written to the live database when the server-side
+ALLOW_DATA_WRITES flag is enabled (disabled by default).
 
 ## AI Agent Access
 A Model Context Protocol (MCP) server is available at /mcp-server in the source repository, exposing
@@ -1385,6 +1384,11 @@ def get_currency_circulation(request: Request, start: str | None = Query(default
 
 @app.get("/api/v1/nfem")
 def get_nfem(request: Request, start: str | None = Query(default="2024-12-01"), end: str | None = Query(default=None)):
+    # Audit #22: deals_count is 0 on a majority of days (confirmed live
+    # against CBN's own GetAllNFEM_Rates API, e.g. 2026-12-03 reports
+    # noOfDeals=0 alongside a nonzero noOfDeals_InterBank and a
+    # nfeM_Total_Turnover of 0.0000) -- a genuine NFEM-segment-specific
+    # zero-deals/zero-turnover day CBN itself publishes, not a parser bug.
     fields = {
         "closing": "nfem_closing", "highest": "nfem_highest", "lowest": "nfem_lowest",
         "weighted_avg": "nfem_weighted_avg", "simple_avg": "nfem_simple_avg",
