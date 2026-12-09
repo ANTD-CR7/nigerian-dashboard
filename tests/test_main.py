@@ -146,6 +146,40 @@ def test_store_observation_stays_demo_safe_without_a_service_key(monkeypatch):
     assert result["action"] == "validated"
 
 
+def _append(payload, monkeypatch, commit=False, strict=False, recent=None):
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: recent or [])
+    return main.append_observation(_FakeRequest(), payload, commit=commit, strict=strict)
+
+
+def test_append_observation_rejects_implausible_value_when_strict(monkeypatch):
+    """Audit #31: /api/v1/observations was the one write path that skipped
+    the plausibility layer entirely -- a 1000x unit/scale error (or any
+    other gross error the CSV paths already caught) could reach the live
+    database through this endpoint even though validate_csv/ingest_csv
+    already run the same check_observation() rules. Mirrors ingest_csv: a
+    plausibility warning only becomes a hard rejection when the caller
+    asks for strict mode."""
+    monkeypatch.setattr(main, "ALLOW_DATA_WRITES", True)
+    payload = main.ObservationIn(indicator_id="inflation", obs_date="2025-01-01", value=12000.0)
+    recent = [{"obs_date": "2024-11-01", "value": 33.9}, {"obs_date": "2024-12-01", "value": 34.8}]
+    with pytest.raises(HTTPException) as exc_info:
+        _append(payload, monkeypatch, commit=True, strict=True, recent=recent)
+    assert exc_info.value.status_code == 422
+
+
+def test_append_observation_flags_but_writes_a_plausibility_warning(monkeypatch):
+    """A warn-level issue (e.g. a large jump) must not block the write --
+    only reject on unambiguous errors -- but it must be surfaced to the
+    caller, never silently dropped."""
+    monkeypatch.setattr(main, "ALLOW_DATA_WRITES", False)
+    payload = main.ObservationIn(indicator_id="inflation", obs_date="2025-01-01", value=55.0)
+    recent = [{"obs_date": "2024-10-01", "value": 20.0}, {"obs_date": "2024-11-01", "value": 20.5},
+              {"obs_date": "2024-12-01", "value": 21.0}]
+    body = _append(payload, monkeypatch, commit=True, recent=recent)
+    assert body["observation"]["committed"] is False
+    assert any("change" in w for w in body["observation"]["warnings"])
+
+
 def test_writes_actually_enabled_reflects_the_service_key_too():
     """The externally-reported write-status flag must not just echo
     ALLOW_DATA_WRITES -- a deploy with the flag on but no service key
@@ -2047,6 +2081,26 @@ def test_collector_runner_writes_demo_safe_snapshot(tmp_path):
     assert summary["rows"] == 1
     assert summary["written_to_db"] == 0  # never writes to DB by default
     assert (tmp_path / "collected_unit.json").exists()
+
+
+def test_collector_runner_applies_unit_aware_range_checks(tmp_path):
+    """Audit #31: validate_batch() was being called with no `units=`, so the
+    per-unit plausible-range check (one of the three things the finding
+    named -- range/jump/unit) never fired for any collector-run data, only
+    the unitless scale/jump checks. 'inflation' is a real INDICATORS entry
+    with unit 'Percent (%)' (plausible range roughly -100..1000); a value of
+    50000 must be flagged once units are wired through."""
+    from collectors import runner
+    from collectors.base import Connector
+
+    class _Mock(Connector):
+        name = "mock"
+        source_label = "Mock"
+        def fetch(self, start_year=2015):
+            yield {"indicator_id": "inflation", "obs_date": "2023-01-01", "value": 50000.0, "source": "Mock"}
+
+    summary = runner.run(connectors=[_Mock()], out_dir=str(tmp_path), write_db=False, stamp="unitcheck")
+    assert summary["flagged"] == 1
 
 
 def test_collector_runner_upsert_writes_vintage_before_observation(monkeypatch):

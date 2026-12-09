@@ -1348,8 +1348,29 @@ def export_indicator_csv(request: Request, indicator_id: str, start: str | None 
 
 
 @app.post("/api/v1/observations")
-def append_observation(request: Request, payload: ObservationIn, commit: bool = Query(default=False)):
+def append_observation(request: Request, payload: ObservationIn, commit: bool = Query(default=False), strict: bool = Query(default=False)):
+    # Audit #31: this was the one write path that skipped the plausibility
+    # layer entirely (range/jump/scale checks) -- validate_csv/ingest_csv
+    # already ran it. `strict` mirrors ingest_csv's own flag: by default a
+    # warning is written but flagged, never silently dropped or silently
+    # rejected; strict=True promotes warnings to hard rejections.
+    meta = require_indicator(payload.indicator_id)
+    recent = [h["value"] for h in fetch(payload.indicator_id)[-12:]]
+    issues = validation.check_observation(
+        payload.indicator_id, payload.obs_date, payload.value,
+        unit=meta.get("unit"), recent=recent, strict=strict,
+    )
+    errors = [i["message"] for i in issues if i["severity"] == "error"]
+    warnings = [i["message"] for i in issues if i["severity"] == "warn"]
+    if errors:
+        raise HTTPException(status_code=422, detail={
+            "message": "Observation rejected by the validation layer (audit #31); nothing was written.",
+            "reasons": errors,
+        })
+
     stored = store_observation(payload, commit=commit)
+    if warnings:
+        stored = {**stored, "warnings": warnings}
     return {"message": "Observation normalized successfully.", "write_enabled": WRITES_ACTUALLY_ENABLED, "observation": stored,
             "_links": hypermedia(request, "/api/v1/observations", indicator=payload.indicator_id, related=["coverage"])}
 
