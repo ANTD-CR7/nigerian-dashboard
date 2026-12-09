@@ -275,7 +275,14 @@ def z_score(values: list) -> dict:
 def move_significance(values: list, z_threshold: float = 2.0) -> dict:
     """Is the latest period-over-period move unusual? Builds the diff series
     and reuses z_score on it rather than recomputing mean/std inline. Flags at
-    2 standard deviations (~95% historical range)."""
+    2 standard deviations (~95% historical range).
+
+    Audit #48: this p-value treats each diff as an independent draw, which
+    understates significance for autocorrelated series (e.g. a run of
+    same-direction moves during a sustained trend) -- there's no HAC/
+    effective-N correction. "approx_" in the key name plus this caveat are
+    the fix; a full correction needs an effective sample size this function
+    doesn't have enough context to estimate on its own."""
     diffs = [values[i] - values[i - 1] for i in range(1, len(values))]
     stats = z_score(diffs)  # "value" here is the latest diff
     z = stats["z_score"]
@@ -289,6 +296,7 @@ def move_significance(values: list, z_threshold: float = 2.0) -> dict:
         "significant": abs(z) >= z_threshold,
         "approx_p_value": round(p_two_sided, 4),
         "n_moves": stats["n"],
+        "note": "Approximate: assumes independent moves, so this understates significance if the series is trending (autocorrelated).",
     }
 
 

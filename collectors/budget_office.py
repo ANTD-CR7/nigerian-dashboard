@@ -44,10 +44,10 @@
 from __future__ import annotations
 
 import calendar
-import concurrent.futures
 import datetime
 import io
 import re
+import threading
 import time
 import urllib.request
 
@@ -65,7 +65,7 @@ _DATE_RE = re.compile(r"as at\s+(" + "|".join(_MONTHS) + r")\s+(\d{4})", re.IGNO
 _SIZE_RE = re.compile(r"size=(\d+)")
 _NUMBER_RE = re.compile(r"\(?-?\d[\d,]*\.\d+\)?")
 _YEAR_CATEGORY_RE = re.compile(
-    r'href="(/index\.php/resources/internal-resources/reports/quarterly-budget-implementation/[a-z0-9-]+)"',
+    r'href="(/index\.php/resources/internal-resources/reports/quarterly-budget-implementation/([0-9]{4})[a-z0-9-]*)"',
     re.IGNORECASE,
 )
 _DOWNLOAD_LINK_RE = re.compile(r'href="(/index\.php/[a-z0-9/_-]+/download)"', re.IGNORECASE)
@@ -83,33 +83,67 @@ def _get_once(url: str, timeout: float):
 
 
 def _get(url: str, timeout: float = 300.0, attempts: int = 3, backoff: float = 15.0) -> bytes:
-    """Hard per-attempt timeout via a worker thread (this server's
-    confirmed throughput can drop to ~11KB/s, hence the much larger default
-    timeout than the other connectors tonight) plus a backoff retry, and a
-    byte-count-vs-declared-size check inside _get_once for the silent-
-    truncation failure mode confirmed on this specific server."""
+    """Hard per-attempt timeout via an abandoned daemon thread (this
+    server's confirmed throughput can drop to ~11KB/s, hence the much
+    larger default timeout than the other connectors tonight), plus a
+    backoff retry, and a byte-count-vs-declared-size check inside
+    _get_once for the silent-truncation failure mode confirmed on this
+    specific server.
+
+    Confirmed live: urlopen's timeout bounds only each individual socket
+    read, not the whole response -- a large file trickling in just under
+    that per-read threshold can run unbounded. A ThreadPoolExecutor can't
+    fix this: its "with" block calls shutdown(wait=True) on exit, which
+    blocks for the stuck thread to finish anyway, even after
+    future.result(timeout=...) gives up, defeating the retry entirely (a
+    real ~45-minute hang on one document reproduced this exact thing). A
+    bare daemon thread is simply abandoned on timeout -- it may keep
+    reading in the background until the process exits, but it no longer
+    blocks this function or the retry loop."""
     last_exc: Exception | None = None
     for attempt in range(attempts):
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(_get_once, url, timeout)
+        result: list = []
+        error: list = []
+
+        def worker(result=result, error=error):
             try:
-                return future.result(timeout=timeout * 1.5)
+                result.append(_get_once(url, timeout))
             except Exception as exc:
-                last_exc = exc
+                error.append(exc)
+
+        t = threading.Thread(target=worker, daemon=True)
+        t.start()
+        t.join(timeout * 1.5)
+        if t.is_alive():
+            last_exc = TimeoutError(f"fetch of {url} exceeded {timeout * 1.5:.0f}s, abandoning")
+        elif error:
+            last_exc = error[0]
+        else:
+            return result[0]
         if attempt < attempts - 1:
             time.sleep(backoff * (2 ** attempt))
     raise last_exc
 
 
-def _iter_resources():
+def _iter_resources(start_year: int = 2018):
     """Yields every quarterly Budget Implementation Report download URL,
     discovered by first finding every year sub-category (back to 2009),
-    then every /download link on each year's page."""
+    then every /download link on each year's page.
+
+    Reports before the "Table 3.9: FGN Budget Expenditure and Fiscal
+    Account" format existed can never be parsed by this connector, so
+    start_year skips them rather than spending this confirmed slow/flaky
+    server's time -- and every collector run's -- on documents guaranteed
+    to fail the table-finder. Confirmed live via a full dry run: not one
+    2015, 2016 or 2017 document (10 total) produced a usable revenue/
+    deficit pair -- 2016-12-31 found the table but failed the row match,
+    everything else found no table at all -- while every 2018 quarter
+    parsed cleanly. The default moved from 2015 to 2018 on that evidence."""
     html = _get(CATEGORY_URL).decode("utf-8", errors="replace")
-    year_paths = sorted(set(_YEAR_CATEGORY_RE.findall(html)))
-    for year_path in year_paths:
-        if year_path.rstrip("/").endswith("quarterly-budget-implementation"):
-            continue  # the category page links back to itself
+    matches = sorted(set(_YEAR_CATEGORY_RE.findall(html)), key=lambda m: m[0])
+    for year_path, year in matches:
+        if int(year) < start_year:
+            continue
         try:
             year_html = _get(f"https://budgetoffice.gov.ng{year_path}").decode("utf-8", errors="replace")
         except Exception:
@@ -192,13 +226,13 @@ class BudgetOfficeConnector(Connector):
     name = "budget_office"
     source_label = "Budget Office of the Federation"
 
-    def fetch(self, start_year: int = 2015):
+    def fetch(self, start_year: int = 2018):
         # Audit #90: a bare "except Exception: continue" per document with no
         # count or log meant a systematic break (e.g. the table moving or
         # being retitled) would look identical to "legitimately no new data"
         # -- the run would just silently yield fewer rows with no signal why.
         seen = skipped = 0
-        for url in _iter_resources():
+        for url in _iter_resources(start_year=start_year):
             seen += 1
             try:
                 raw = _get(url)

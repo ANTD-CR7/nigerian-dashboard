@@ -138,8 +138,18 @@ function convert(){
   const toLabel=to==='ngn'?'NGN':to.toUpperCase();
   document.getElementById('conv-result').textContent=`${fv(amount)} ${fromLabel} = ${fvResult(result)} ${toLabel}`;
   let detail=`1 ${fromLabel} = ${fvResult(toRate?fromRate/toRate:0)} ${toLabel} (central rate)`;
-  if(from!=='ngn'&&RATES[from]){const r=RATES[from];detail+=` · ${from.toUpperCase()} spread — Buying: NGN ${fv(r.buying.value)} · Selling: NGN ${fv(r.selling.value)}`;}
-  else if(to!=='ngn'&&RATES[to]){const r=RATES[to];detail+=` · ${to.toUpperCase()} spread — Buying: NGN ${fv(r.buying.value)} · Selling: NGN ${fv(r.selling.value)}`;}
+  // Audit #130: buying/central/selling can each be "latest" from a
+  // different date -- if so, the spread below mixes dates and can look
+  // broken (buy > sell). Say so rather than presenting it as one snapshot.
+  function spreadNote(code){
+    const r=RATES[code];if(!r||!r.buying||!r.selling)return '';
+    const dates=[r.buying.obs_date,r.central?.obs_date,r.selling.obs_date];
+    const mismatched=!dates.every(d=>d===dates[0]);
+    const warn=mismatched?' (buying/selling are not from the same date as the central rate -- treat this spread with caution)':'';
+    return ` · ${code.toUpperCase()} spread — Buying: NGN ${fv(r.buying.value)} · Selling: NGN ${fv(r.selling.value)}${warn}`;
+  }
+  if(from!=='ngn'&&RATES[from]){detail+=spreadNote(from);}
+  else if(to!=='ngn'&&RATES[to]){detail+=spreadNote(to);}
   document.getElementById('conv-detail').textContent=detail;
 }
 async function load(){
@@ -160,7 +170,19 @@ async function load(){
     const tmp=f.value;f.value=t.value;t.value=tmp;convert();
   });
   const tbody=document.getElementById('rates-tbody');
-  for(const c of CUR){const r=RATES[c];if(!r||!r.central)continue;tbody.innerHTML+=`<tr><td><strong>${c.toUpperCase()}</strong>&nbsp;<span style="color:var(--slate);font-size:11px">${CURRENCY_NAMES[c]||''}</span></td><td class="num">${fv(r.buying?.value)}</td><td class="num"><strong>${fv(r.central?.value)}</strong></td><td class="num">${fv(r.selling?.value)}</td><td>${r.central?fmt(r.central.obs_date):'-'}</td></tr>`;}
+  // Audit #130: buying/central/selling are each fetched independently as
+  // "the latest row for that series" -- if CBN published one leg on a
+  // different day than the others (common in this 25-year feed), the row
+  // silently stitches together values from different dates as if they
+  // were one snapshot, which is exactly how a spread can look broken.
+  // Surface the mismatch instead of hiding it.
+  for(const c of CUR){
+    const r=RATES[c];if(!r||!r.central)continue;
+    const dates=[r.buying?.obs_date,r.central?.obs_date,r.selling?.obs_date].filter(Boolean);
+    const mismatched=dates.length>1&&!dates.every(d=>d===dates[0]);
+    const asOf=mismatched?`<span style="color:var(--gold);" title="Buying/central/selling are not all from the same date -- CBN did not publish all three on the same day for this currency's latest data.">⚠ dates differ</span>`:(r.central?fmt(r.central.obs_date):'-');
+    tbody.innerHTML+=`<tr><td><strong>${c.toUpperCase()}</strong>&nbsp;<span style="color:var(--slate);font-size:11px">${CURRENCY_NAMES[c]||''}</span></td><td class="num">${fv(r.buying?.value)}</td><td class="num"><strong>${fv(r.central?.value)}</strong></td><td class="num">${fv(r.selling?.value)}</td><td>${asOf}</td></tr>`;
+  }
   document.getElementById('loading-table').style.display='none';document.getElementById('rates-table').style.display='table';
   attachSortableTable(document.getElementById('rates-table'));
  }catch(err){showLoadError(err);}

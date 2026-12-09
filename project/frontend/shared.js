@@ -624,6 +624,16 @@ function npeApplyPlatformStats() {
   }).catch(function () { /* leave static fallback text in place on failure */ });
 }
 
+// Audit #37: "2020-2026" range labels were spelled out as static text
+// across a dozen pages -- correct today, but a time bomb that goes stale
+// every Jan 1st with no code change to blame. Pages now wrap just the
+// trailing year in <span class="npe-end-year">2026</span>; this fills it
+// in from the real clock so the label never needs touching again.
+function npeApplyEndYear() {
+  var year = String(new Date().getFullYear());
+  document.querySelectorAll('.npe-end-year').forEach(function (el) { el.textContent = year; });
+}
+
 function npeCategory(id) {
   if (id === 'gdp_growth' || id === 'gdp_usd' || id === 'gdp_gdPatCurrentMarketPrices' || id === 'gdp_netTaxesOnProducts') return 'Economy — GDP & Output';
   if (/^gdp_/.test(id)) return 'GDP by Sector';
@@ -728,8 +738,17 @@ function npeStats(series) {
   var std = n > 1 ? Math.sqrt(varSum / (n - 1)) : 0;
   var minI = 0, maxI = 0;
   vals.forEach(function (v, i) { if (v < vals[minI]) minI = i; if (v > vals[maxI]) maxI = i; });
-  var xm = (n - 1) / 2, num = 0, den = 0;
-  vals.forEach(function (v, i) { num += (i - xm) * (v - mean); den += (i - xm) * (i - xm); });
+  // Audit #96: regressing on row index (0, 1, 2, ...) silently assumes
+  // every observation is evenly spaced, which biases both the trend's
+  // sign/magnitude and the R² shown in analytics.html/briefing.html for
+  // any series with gaps (daily series skip weekends, some series
+  // change cadence mid-history, #20). Regress on each point's real
+  // elapsed time (days since the first observation) instead -- same
+  // fix as main.py's analytics_for.
+  var day0 = new Date(pts[0].obs_date + 'T00:00:00Z').getTime();
+  var xs = pts.map(function (d) { return (new Date(d.obs_date + 'T00:00:00Z').getTime() - day0) / 86400000; });
+  var xm = xs.reduce(function (a, b) { return a + b; }, 0) / n, num = 0, den = 0;
+  xs.forEach(function (x, i) { num += (x - xm) * (vals[i] - mean); den += (x - xm) * (x - xm); });
   var slope = den ? num / den : 0, intercept = mean - slope * xm;
   var trendCorr = (den && varSum) ? num / Math.sqrt(den * varSum) : 0;
   var latest = pts[n - 1], prev = n > 1 ? pts[n - 2] : null;
@@ -755,7 +774,7 @@ function npeStats(series) {
     min: { value: vals[minI], date: pts[minI].obs_date }, max: { value: vals[maxI], date: pts[maxI].obs_date },
     prevChange: prev ? latest.value - prev.value : null,
     yoy: py ? { value: latest.value - py.value, pct: py.value ? (latest.value - py.value) / Math.abs(py.value) * 100 : null, date: py.obs_date } : null,
-    trendLine: vals.map(function (_, i) { return slope * i + intercept; })
+    trendLine: xs.map(function (x) { return slope * x + intercept; })
   };
 }
 
@@ -1380,4 +1399,6 @@ function attachEventToggle(canvasId) {
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+
+  npeApplyEndYear();
 })();

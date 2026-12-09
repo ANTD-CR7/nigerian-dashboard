@@ -55,7 +55,7 @@
 <section class="page-hero"><div class="container">
   <div class="page-breadcrumb"><a href="index.html">NPEDATA</a> / Economy / Inflation</div>
   <h1>Headline Inflation Rate</h1><div class="page-hero-rule"></div>
-  <p>Monthly year-on-year CPI change — National Bureau of Statistics · 2020–2026. Includes headline, food and core inflation.</p>
+  <p>Monthly year-on-year CPI change — National Bureau of Statistics · 2020–<span class="npe-end-year">2026</span>. Includes headline, food and core inflation.</p>
 </div></section>
 <div class="last-updated" id="last-updated">Loading…</div>
 <main class="page-content"><div class="container">
@@ -175,7 +175,7 @@ document.addEventListener('DOMContentLoaded', function(){ attachLastUpdated('las
 async function loadExtra(start,end,preFetchedHeadline){
  try{
   const extra=(start&&end)?`&obs_date=gte.${start}&obs_date=lte.${end}`:'';
-  const[food,core,headline]=await Promise.all([sb('inflation_food',extra),sb('inflation_core',extra),preFetchedHeadline?Promise.resolve(preFetchedHeadline):sb('inflation',extra)]);
+  const[food,core,headline]=await Promise.all([sb('inflation_food',extra),sb('inflation_core_energy',extra),preFetchedHeadline?Promise.resolve(preFetchedHeadline):sb('inflation',extra)]);
   document.getElementById('loading-food').style.display='none';document.getElementById('chart-food').style.display='block';
   destroyChart('chart-food');
   window.chartFood=new Chart(document.getElementById('chart-food'),{type:'line',data:{labels:food.map(d=>fmt(d.obs_date)),datasets:[{label:'Food Inflation',data:food.map(d=>d.value),borderColor:'#E8820C',backgroundColor:ctx=>mkGrad(ctx.chart,'rgba(232,130,12,0.2)','rgba(232,130,12,0)'),borderWidth:2.5,pointRadius:0,pointHoverRadius:6,pointHoverBackgroundColor:'#E8820C',pointHoverBorderColor:'#fff',pointHoverBorderWidth:2,fill:true,tension:0.4}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},hover:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{...TIP,callbacks:{title:i=>i[0].label,label:ctx=>`Food: ${ctx.parsed.y.toFixed(2)}%`}},zoom:ZOOM},scales:{y:{...SY,title:{display:true,text:'Food Inflation (%)',color:'rgba(245,240,232,0.4)',font:{size:11}}},x:{...SX,ticks:{...SX.ticks,maxTicksLimit:14}}}}});

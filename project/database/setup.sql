@@ -15,6 +15,17 @@ CREATE TABLE IF NOT EXISTS indicators (
     source      VARCHAR(20) NOT NULL
 );
 
+-- Step 1b (audit #86): the live DB has carried a `concept` column on
+-- indicators since the Reconciler feature (main.py's /api/v1/concepts,
+-- /api/v1/reconcile/{concept}) was added, but this file -- the from-
+-- scratch schema definition -- never got updated to match, so rebuilding
+-- the DB from this file alone would silently omit a column two live API
+-- endpoints depend on. Nullable: most indicators have no concept tag:
+-- it only groups indicators that different institutions each publish
+-- their own version of (e.g. gdp_growth / imf_gdp_growth / wb_gdp_growth
+-- all tagged "gdp_growth_rate") so the Reconciler can compare them.
+ALTER TABLE indicators ADD COLUMN IF NOT EXISTS concept VARCHAR(50);
+
 -- Step 2: Create the data_sources table
 -- This stores info about each institution that publishes data
 CREATE TABLE IF NOT EXISTS data_sources (
@@ -58,8 +69,8 @@ WHERE old_row.indicator_id = new_row.indicator_id
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_observation_indicator_date
 ON observations(indicator_id, obs_date);
 
--- Step 5 & 6: Seed data_sources, indicators (122 rows) and observations
--- (12,100 rows) by running the loader script after this file:
+-- Step 5 & 6: Seed data_sources, indicators (493 rows) and observations
+-- (356,251 rows) by running the loader script after this file:
 --
 --     python project/database/seed/load_seed.py
 --
@@ -67,7 +78,14 @@ ON observations(indicator_id, obs_date);
 -- of the live dataset -- and upserts everything, so it's always safe to
 -- re-run. It replaces the old hand-written INSERT list that used to live
 -- here, which only ever covered the original 5 indicators and had drifted
--- far out of sync with the live 122-indicator dataset.
+-- far out of sync with the live dataset.
+--
+-- Audit #85: the CSV snapshot drifts out of sync with the live DB as
+-- collectors run daily (it had fallen to 126 indicators/12,197 observations
+-- against a live 493/356,251 before being regenerated on 2026-12-09 -- see
+-- project/database/seed/export_seed.py, which rebuilds it read-only from
+-- the live DB). Re-run that script periodically to keep this snapshot
+-- reasonably current; it's a manual step, not on a schedule.
 
 -- ============================================================
 -- THE LEDGER -- append-only vintage archive.

@@ -57,7 +57,7 @@
 
   <div class="chart-card reveal" id="hm-card">
     <div class="chart-card-title">The Aggregation at a Glance — every indicator, every year</div>
-    <p class="chart-context">One picture of the whole platform: each row is one of the <strong id="hm-indicator-count">122</strong> indicators, each column a year from 1960 to 2026, and each cell glows brighter the more observations were aggregated for that indicator in that year. The dense modern block on the right is the 2020–2026 case-study core; the long thin rows reaching back left are the deep historical series (GDP sectors to 1981, CBN financials to 1960). Hover any cell for the detail.</p>
+    <p class="chart-context">One picture of the whole platform: each row is one of the <strong id="hm-indicator-count">122</strong> indicators, each column a year from 1960 to <span class="npe-end-year">2026</span>, and each cell glows brighter the more observations were aggregated for that indicator in that year. The dense modern block on the right is the 2020–<span class="npe-end-year">2026</span> case-study core; the long thin rows reaching back left are the deep historical series (GDP sectors to 1981, CBN financials to 1960). Hover any cell for the detail.</p>
     <div class="hm-wrap"><canvas id="hm-canvas" aria-label="Coverage heatmap: every indicator by year, brightness showing observation count" role="img"></canvas><div class="chart-loading" id="hm-loading" style="position:static;height:80px;">Aggregating observations…</div></div>
     <div class="hm-legend"><span>Observations per year:</span><span><span class="sw" style="background:rgba(0,135,81,0.18)"></span>1</span><span><span class="sw" style="background:rgba(0,163,98,0.45)"></span>4</span><span><span class="sw" style="background:rgba(0,200,150,0.75)"></span>12 (monthly)</span><span><span class="sw" style="background:#00C896"></span>250+ (daily)</span><span style="margin-left:auto">Rows grouped by category · computed live from the database</span></div>
     <div class="hm-tip" id="hm-tip"></div>
@@ -80,10 +80,10 @@
       <table class="data-table">
         <thead><tr><th>Dataset</th><th>Frequency</th><th>Coverage</th></tr></thead>
         <tbody>
-          <tr><td>Exchange Rate (NGN/USD)</td><td>Daily → monthly avg</td><td>2020–2026</td></tr>
-          <tr><td>Monetary Policy Rate</td><td>Per MPC meeting</td><td>2020–2026</td></tr>
-          <tr><td>FX Reserves (gross/liquid/blocked)</td><td>Monthly</td><td>2020–2026</td></tr>
-          <tr><td>11-currency buying/central/selling rates</td><td>Monthly</td><td>2020–2026</td></tr>
+          <tr><td>Exchange Rate (NGN/USD)</td><td>Daily → monthly avg</td><td>2020–<span class="npe-end-year">2026</span></td></tr>
+          <tr><td>Monetary Policy Rate</td><td>Per MPC meeting</td><td>2020–2025</td></tr>
+          <tr><td>FX Reserves (gross/liquid/blocked)</td><td>Monthly</td><td>2020–<span class="npe-end-year">2026</span></td></tr>
+          <tr><td>11-currency buying/central/selling rates</td><td>Monthly</td><td>2020–<span class="npe-end-year">2026</span></td></tr>
           <tr><td>NFEM daily rates</td><td>Daily</td><td>Dec 2024–Apr 2026</td></tr>
           <tr><td>Balance sheet (assets, liabilities, gold)</td><td>Monthly</td><td>2005–2023</td></tr>
           <tr><td>Annual financial statement</td><td>Annual</td><td>1960–2012</td></tr>
@@ -111,7 +111,7 @@
       <table class="data-table">
         <thead><tr><th>Dataset</th><th>Frequency</th><th>Coverage</th></tr></thead>
         <tbody>
-          <tr><td>Headline, food and core inflation</td><td>Monthly</td><td>2003–2026</td></tr>
+          <tr><td>Headline, food and core inflation</td><td>Monthly</td><td>2003–<span class="npe-end-year">2026</span></td></tr>
           <tr><td>Real GDP growth rate</td><td>Quarterly</td><td>2020–2024</td></tr>
           <tr><td>Real GDP — 47 sectors</td><td>Quarterly / Annual</td><td>1981–2024</td></tr>
         </tbody>

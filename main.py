@@ -18,7 +18,7 @@ import statistics
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -727,14 +727,16 @@ INDICATORS = {
     "dmo_total_domestic_debt_ngn": {"name": "Total Domestic Debt (NGN)", "unit": "Naira Millions", "source": "DMO", "frequency": "quarterly", "period_months": 3},
     "dmo_total_public_debt_usd": {"name": "Total Public Debt (USD)", "unit": "USD Millions", "source": "DMO", "frequency": "quarterly", "period_months": 3},
     "dmo_total_public_debt_ngn": {"name": "Total Public Debt (NGN)", "unit": "Naira Millions", "source": "DMO", "frequency": "quarterly", "period_months": 3},
-    # FMDQ NIBOR (Nigerian Interbank Offered Rate), daily, back to Feb
-    # 2022. Confirmed distinct from CBN's own interbank-rate ids (FMDQ is
-    # NIBOR's actual benchmark administrator; different values, different
-    # tenors).
-    "fmdq_nibor_on": {"name": "NIBOR (Overnight)", "unit": "Percent (%)", "source": "FMDQ", "frequency": "daily", "period_months": 1},
-    "fmdq_nibor_1m": {"name": "NIBOR (1 Month)", "unit": "Percent (%)", "source": "FMDQ", "frequency": "daily", "period_months": 1},
-    "fmdq_nibor_3m": {"name": "NIBOR (3 Month)", "unit": "Percent (%)", "source": "FMDQ", "frequency": "daily", "period_months": 1},
-    "fmdq_nibor_6m": {"name": "NIBOR (6 Month)", "unit": "Percent (%)", "source": "FMDQ", "frequency": "daily", "period_months": 1},
+    # Audit #92: FMDQ's own market-data page lists NIBOR under "Data
+    # Redistribution" as available only "upon obtaining a licence from
+    # FMDQ Exchange" -- confirmed live at fmdqgroup.com/exchange/market-data/
+    # on 2026-12-07. This project has no such licence, so the 4
+    # fmdq_nibor_* indicators are intentionally NOT registered here and
+    # not served by the API. collectors/fmdq_nibor.py is kept (parsing
+    # logic + its own tests still run) but is no longer in
+    # DEFAULT_CONNECTORS, so no new rows are collected. The already-
+    # collected rows in the live DB are a separate, reviewable removal:
+    # see project/database/corrections/2026-12-07_fmdq_nibor_licence_removal.sql.
     # Budget Office of the Federation, quarterly, back to 2009. Only
     # Revenue and Fiscal Deficit -- the two headline figures robust
     # against this report's row-label drift across years (confirmed by
@@ -925,6 +927,27 @@ def add_months(value: date, months: int) -> date:
     return date(year, month, day)
 
 
+def add_periods(value: date, frequency: str, periods_n: int) -> date:
+    """Advance `value` by `periods_n` real periods of the given frequency.
+
+    Audit #43: forecast dates used to always step by meta["period_months"]
+    months regardless of frequency -- for a daily series like
+    exchange_rate (period_months=1, kept at 1 to describe cadence for
+    other purposes, not forecast stepping) this meant each forecast step
+    jumped a full month into the future while claiming to be the next
+    daily point. Step by the frequency's own real unit instead."""
+    freq = (frequency or "").lower()
+    if freq == "daily":
+        return value + timedelta(days=periods_n)
+    if freq == "weekly":
+        return value + timedelta(weeks=periods_n)
+    if freq == "quarterly":
+        return add_months(value, periods_n * 3)
+    if freq == "annual":
+        return add_months(value, periods_n * 12)
+    return add_months(value, periods_n)
+
+
 def store_observation(payload: ObservationIn, commit: bool = False):
     require_indicator(payload.indicator_id)
     row = {
@@ -1057,28 +1080,55 @@ def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
     n = len(values)
     slope = 0.0
     if n > 1:
-        xs = list(range(n))
+        # Audit #96: regressing on the row index (0, 1, 2, ...) silently
+        # assumes every observation is evenly spaced. It isn't -- daily
+        # series skip weekends/holidays, collectors backfill gaps, and
+        # some series change cadence mid-history (#20) -- so the fitted
+        # slope used to be systematically wrong (and "slope_per_period"
+        # meant a different amount of real time depending on where in the
+        # series a gap fell). Regress on each observation's real elapsed
+        # time instead, then convert back to "per period" using this
+        # series' own median gap (the same measure #47's /leadlag already
+        # reports), so the unit stays what the API promises.
+        obs_dates = [datetime.strptime(p["obs_date"], "%Y-%m-%d").date() for p in points]
+        first_date = obs_dates[0]
+        xs = [(d - first_date).days for d in obs_dates]
         mean_x = sum(xs) / n
         mean_y = sum(values) / n
         numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, values, strict=False))
         denominator = sum((x - mean_x) ** 2 for x in xs)
-        slope = numerator / denominator if denominator else 0.0
+        slope_per_day = numerator / denominator if denominator else 0.0
+        gaps = sorted(b - a for a, b in zip(xs, xs[1:], strict=False) if b > a)
+        median_gap_days = gaps[len(gaps) // 2] if gaps else 1
+        slope = slope_per_day * median_gap_days
 
     # Holt-Winters (additive) forecast with prediction intervals, replacing the
     # old straight-line projection. Seasonal period is inferred from frequency;
     # short series fall back to Holt's linear trend automatically.
-    m = forecasting.season_length_for(meta["frequency"])
-    hw = forecasting.holt_winters(values, m, periods)
+    #
+    # Audit #43: "policy decision" series (MPR) only change at irregular MPC
+    # meeting dates set by committee vote, not on any fixed real-time
+    # cadence -- there's no "next period" for a continuous-time trend model
+    # to project onto. Rather than fabricate a number with a misleadingly
+    # precise forecast date, forecasting is skipped for this frequency and
+    # the reason is reported instead of an empty list with no explanation.
     forecast = []
-    for entry in hw["forecast"]:
-        projected_date = add_months(latest_date, meta["period_months"] * entry["step"])
-        forecast.append({
-            "obs_date": projected_date.isoformat(),
-            "value": entry["value"],
-            "lower_95": entry["lower"],
-            "upper_95": entry["upper"],
-            "method": hw["method"],
-        })
+    forecast_skipped_reason = None
+    if meta["frequency"] == "policy decision":
+        forecast_skipped_reason = ("Forecasting is not meaningful for this series: MPR only changes at "
+                                    "irregular MPC meeting dates, not on a fixed time interval.")
+    else:
+        m = forecasting.season_length_for(meta["frequency"])
+        hw = forecasting.holt_winters(values, m, periods)
+        for entry in hw["forecast"]:
+            projected_date = add_periods(latest_date, meta["frequency"], entry["step"])
+            forecast.append({
+                "obs_date": projected_date.isoformat(),
+                "value": entry["value"],
+                "lower_95": entry["lower"],
+                "upper_95": entry["upper"],
+                "method": hw["method"],
+            })
 
     # Audit #42: a fixed +/-0.05 threshold on the raw slope ignores the
     # series' own scale -- meaningless noise for a billions-of-naira
@@ -1114,7 +1164,8 @@ def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
             "params": hw["params"],
             "residual_std_error": hw["residual_std_error"],
             "confidence": hw["confidence"],
-        },
+        } if forecast_skipped_reason is None else None,
+        "forecast_skipped_reason": forecast_skipped_reason,
         "context": context,
     }
 
@@ -1320,7 +1371,14 @@ def get_gdp(request: Request, start: str | None = Query(default="2020-01-01"), e
 
 @app.get("/api/v1/inflation")
 def get_inflation(request: Request, start: str | None = Query(default="2020-01-01"), end: str | None = Query(default=None)):
-    return {"headline": fetch("inflation", start, end), "food": fetch("inflation_food", start, end), "core": fetch("inflation_core", start, end), "unit": "Percent year-on-year", "source": "NBS CPI Report",
+    # Audit #118: "core" was pointed at inflation_core ("all items less farm
+    # produce"), which isn't what NBS itself calls Core Inflation -- NBS's
+    # own CPI report headlines "all items less farm produce AND energy" as
+    # Core Inflation (verified against the official Dec 2024 report: NBS
+    # states 29.28%, exactly matching inflation_core_energy; inflation_core
+    # was 28.40%, a different, unlabelled series). Point "core" at the
+    # series that actually matches NBS's own definition and published figure.
+    return {"headline": fetch("inflation", start, end), "food": fetch("inflation_food", start, end), "core": fetch("inflation_core_energy", start, end), "unit": "Percent year-on-year", "source": "NBS CPI Report",
             "_links": hypermedia(request, "/api/v1/inflation", indicator="inflation", related=["summary", "coverage"])}
 
 
@@ -1431,11 +1489,23 @@ def get_cbn_balance_sheet(request: Request, start: str | None = Query(default="2
 def get_analytics(request: Request):
     inf_data = fetch("inflation", "2020-01-01", None)
     fx_data = fetch("exchange_rate", "2020-01-01", None)
-    inf_map = {d["obs_date"]: d["value"] for d in inf_data}
-    fx_map = {d["obs_date"]: d["value"] for d in fx_data}
-    common = sorted(set(inf_map) & set(fx_map))
-    inf_vals = [inf_map[d] for d in common]
-    fx_vals = [fx_map[d] for d in common]
+    # Audit #46: inflation is one value per calendar month; exchange_rate is
+    # daily. Intersecting exact date strings only matched a month at all
+    # when exchange_rate happened to have an observation on the 1st (not
+    # always a trading day -- a few months were silently dropped), and even
+    # then compared inflation's whole-month figure against a single
+    # arbitrary day's rate, not anything representative of that month.
+    # Average exchange_rate into one value per month first, so both sides
+    # of the correlation are the same frequency and the same kind of figure.
+    fx_by_month: dict[str, list[float]] = {}
+    for d in fx_data:
+        fx_by_month.setdefault(d["obs_date"][:7], []).append(d["value"])
+    fx_monthly = {month: statistics.mean(vals) for month, vals in fx_by_month.items()}
+    inf_by_month = {d["obs_date"][:7]: d["value"] for d in inf_data}
+    common_months = sorted(set(inf_by_month) & set(fx_monthly))
+    inf_vals = [inf_by_month[m] for m in common_months]
+    fx_vals = [fx_monthly[m] for m in common_months]
+    common = common_months
     # Audit #45: no overlapping dates crashed with an unhandled 500 (max()
     # on an empty list) instead of a graceful response.
     if not common:
@@ -1467,8 +1537,11 @@ def get_analytics(request: Request):
             "n": len(common),
             "interpretation": f"A Pearson r of {r} indicates a {strength} {direction} association between headline inflation and the NGN/USD rate over this period. Correlation does not by itself establish causation.",
         },
-        "inflation_peak": {"value": max(inf_vals), "date": common[inf_vals.index(max(inf_vals))]},
-        "exchange_rate_peak": {"value": max(fx_vals), "date": common[fx_vals.index(max(fx_vals))]},
+        "inflation_peak": {"value": max(inf_vals), "month": common[inf_vals.index(max(inf_vals))]},
+        # exchange_rate_peak.value is now the monthly average, not a single
+        # day's rate (see the #46 fix above), so "month" (not "date") says
+        # what it actually is.
+        "exchange_rate_peak": {"value": round(max(fx_vals), 4), "month": common[fx_vals.index(max(fx_vals))], "note": "Monthly average of the daily exchange_rate series."},
         "source": "CBN, NBS",
         "_links": hypermedia(request, "/api/v1/analytics", related=["inflation", "exchange_rate", "coverage"]),
     }
@@ -1508,11 +1581,19 @@ def get_forecast(
     if len(values) < 3:
         raise HTTPException(status_code=422, detail="Need at least 3 observations to forecast.")
 
+    # Audit #43: same fix as analytics_for() -- step dates by the series'
+    # real frequency, not always by meta["period_months"] months, and skip
+    # forecasting entirely for "policy decision" series (MPR), which only
+    # change at irregular MPC meeting dates with no fixed real-time cadence.
+    if meta["frequency"] == "policy decision":
+        raise HTTPException(status_code=422, detail="Forecasting is not meaningful for this series: MPR only "
+                                                      "changes at irregular MPC meeting dates, not on a fixed "
+                                                      "time interval.")
     last_date = datetime.strptime(rows[-1]["obs_date"], "%Y-%m-%d").date()
     m = forecasting.season_length_for(meta["frequency"])
     hw = forecasting.holt_winters(values, m, periods, ci=confidence)
     for entry in hw["forecast"]:
-        entry["obs_date"] = add_months(last_date, meta["period_months"] * entry["step"]).isoformat()
+        entry["obs_date"] = add_periods(last_date, meta["frequency"], entry["step"]).isoformat()
 
     return {
         "indicator_id": indicator_id,

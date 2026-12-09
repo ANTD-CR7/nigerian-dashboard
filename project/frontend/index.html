@@ -191,7 +191,7 @@
       </div>
       <div class="stats-strip-item">
         <div class="strip-label">Indicators</div>
-        <div class="strip-value" id="coverage-indicators">—</div>
+        <div class="strip-value"><span data-npe-stat="indicatorCount">—</span></div>
       </div>
       <div class="stats-strip-item">
         <div class="strip-label">Sources</div>
@@ -199,7 +199,7 @@
       </div>
       <div class="stats-strip-item">
         <div class="strip-label">Coverage Window</div>
-        <div class="strip-value" id="coverage-window">—</div>
+        <div class="strip-value">1960 – <span data-npe-stat="latestYear">—</span></div>
       </div>
     </div>
   </div>
@@ -268,7 +268,7 @@
 <section class="section" style="background:var(--black);padding-top:64px;padding-bottom:48px;">
   <div style="max-width:1280px;margin:0 auto;padding:0 clamp(20px,5vw,64px);">
     <div class="insight-card reveal">
-      <div class="insight-label">Key Insight — 2020–2026</div>
+      <div class="insight-label">Key Insight — 2020–<span class="npe-end-year">2026</span></div>
       <p>Nigeria's economy contracted in 2020 (COVID-19), recovered through 2021–2022, then faced surging inflation and a dramatic Naira depreciation following the June 2023 FX unification reform. The CBN responded with aggressive MPR hikes from 11.5% to 27.5% between 2022 and 2024.</p>
     </div>
   </div>
@@ -277,7 +277,7 @@
 <!-- ─── HORIZONTAL TIMELINE STRIP ─── -->
 <div class="h-timeline-section">
   <div class="h-timeline-inner">
-    <h2 class="h-timeline-heading reveal">Nigeria's Economic Story — <span>2020 to 2026</span></h2>
+    <h2 class="h-timeline-heading reveal">Nigeria's Economic Story — <span>2020 to <span class="npe-end-year">2026</span></span></h2>
     <div class="h-timeline-track">
       <div class="h-tl-item reveal">
         <div class="h-tl-dot"></div>
@@ -386,7 +386,7 @@
     <h2 class="section-title reveal" style="margin-bottom:12px;">When the Naira fell, inflation followed</h2>
     <p class="pearson-subtitle reveal">After the June 2023 FX reform, the Naira and consumer prices climbed almost in lockstep — a Pearson correlation of <strong>r = 0.96</strong> across 2023–2024 (a still-strong 0.70 over the full 2020–2026 period).</p>
     <div class="chart-card reveal">
-      <div class="chart-card-title">Two stories, one timeline — 2020 to 2026</div>
+      <div class="chart-card-title">Two stories, one timeline — 2020 to <span class="npe-end-year">2026</span></div>
       <p class="chart-context">Shown as two aligned panels, each on its own scale — deliberately <em>not</em> forced onto one shared axis, which would distort the comparison. Read them top to bottom: as the Naira weakened (lower panel), inflation rose (upper panel).</p>
       <div class="sm-panel">
         <div class="sm-panel-head"><span class="sm-dot" style="background:#F4A017"></span>Headline inflation — % year-on-year</div>
@@ -396,7 +396,7 @@
         <div class="sm-panel-head"><span class="sm-dot" style="background:#4a9eff"></span>Exchange rate — ₦ per US$ <span class="sm-hint">· higher = weaker Naira</span></div>
         <div class="chart-wrap-sm" style="height:190px"><div class="chart-loading" id="loading-fxp">Loading…</div><canvas id="chart-fxpanel" style="display:none" aria-label="Exchange rate panel chart" role="img"></canvas></div>
       </div>
-      <div class="source-note">Source: NBS (inflation) · CBN (exchange rate) · Monthly, 2020–2026 · Dashed markers show the COVID-19 shock and the June 2023 FX reform.</div>
+      <div class="source-note">Source: NBS (inflation) · CBN (exchange rate) · Monthly, 2020–<span class="npe-end-year">2026</span> · Dashed markers show the COVID-19 shock and the June 2023 FX reform.</div>
     </div>
     <div class="mini-grid reveal">
       <div class="chart-card">
@@ -460,7 +460,7 @@
         </section>
         <section class="ops-panel">
           <label>Status</label>
-          <strong class="inline-status" id="chart-filter-status">2020–2026 dataset loaded</strong>
+          <strong class="inline-status" id="chart-filter-status">2020–<span class="npe-end-year">2026</span> dataset loaded</strong>
         </section>
       </div>
     </div>
@@ -883,11 +883,18 @@ async function loadCoverage() {
   } catch (err) {
     document.getElementById('coverage-total').textContent = '—';
   }
-  // coverage-indicators/sources/window: static summary figures, not yet
-  // computed live (audit #58 -- a separate, larger task than this NaN fix).
-  document.getElementById('coverage-indicators').textContent = '122';
-  document.getElementById('coverage-sources').textContent = 'CBN, NBS, WB';
-  document.getElementById('coverage-window').textContent = '1960 – Apr 2026';
+  // Audit #58/#128: "122 indicators" and the coverage window used to be
+  // hardcoded and drifted stale as the live dataset grew; "CBN, NBS, WB"
+  // also silently dropped DMO/FMDQ/IMF entirely once those connectors
+  // went live, and used the "WB" abbreviation flagged separately as
+  // inconsistent (#24). Indicators/window now come from the shared
+  // npeApplyPlatformStats() live-stat mechanism (see shared.js) via
+  // data-npe-stat attributes in the HTML above. Sources isn't backed by
+  // a single cheap live query (would need a distinct-source lookup), so
+  // it stays a maintained list -- kept in sync with the live DB's
+  // distinct observations.source values, confirmed 2026-12-03: CBN,
+  // DMO, FMDQ, IMF, NBS, World Bank.
+  document.getElementById('coverage-sources').textContent = 'CBN, NBS, World Bank, DMO, FMDQ, IMF';
 }
 
 document.getElementById('refresh-analytics').addEventListener('click', loadAnalytics);

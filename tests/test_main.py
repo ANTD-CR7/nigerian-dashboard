@@ -190,7 +190,11 @@ def test_analytics_for_computes_rising_trend_and_forecast(monkeypatch):
     result = main.analytics_for("inflation", "2024-01-01", "2024-03-31", periods=2)
     assert result["data_points"] == 3
     assert result["trend"]["direction"] == "rising"
-    assert result["trend"]["slope_per_period"] == pytest.approx(2.0)
+    # Audit #96: slope is now regressed on real elapsed days (then
+    # converted back via the series' own median gap), not row index, so
+    # some real-world deviation from a perfectly even 2.0 is expected
+    # here (Jan->Feb is 31 days, Feb->Mar 2024 is 29).
+    assert result["trend"]["slope_per_period"] == pytest.approx(2.0, abs=0.1)
     assert len(result["forecast"]) == 2
     # Holt-Winters (short series -> Holt's linear) tracks the upward trend and
     # now carries a 95% prediction interval around each point.
@@ -198,6 +202,80 @@ def test_analytics_for_computes_rising_trend_and_forecast(monkeypatch):
     assert f0["value"] == pytest.approx(16.0, abs=1.0)
     assert f0["lower_95"] < f0["value"] < f0["upper_95"]
     assert result["forecast_model"]["method"] == "holt_linear_trend"
+
+
+def test_analytics_for_forecast_dates_step_by_real_days_for_daily_series(monkeypatch):
+    """Regression for #43: forecast dates used to always advance by
+    meta["period_months"] months regardless of frequency -- for a daily
+    series (exchange_rate) this meant each forecast step jumped a full
+    month into the future while claiming to be the next daily point."""
+    series = [
+        {"obs_date": "2024-01-01", "value": 1000.0},
+        {"obs_date": "2024-01-02", "value": 1001.0},
+        {"obs_date": "2024-01-03", "value": 1002.0},
+        {"obs_date": "2024-01-04", "value": 1003.0},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *a, **k: series)
+    result = main.analytics_for("exchange_rate", "2024-01-01", "2024-01-04", periods=3)
+    dates = [f["obs_date"] for f in result["forecast"]]
+    assert dates == ["2024-01-05", "2024-01-06", "2024-01-07"]
+
+
+def test_analytics_for_skips_forecast_for_policy_decision_frequency(monkeypatch):
+    """Regression for #43: MPR only changes at irregular MPC meeting
+    dates, not on a fixed time interval -- projecting "the next period"
+    is meaningless for it, so forecasting is skipped with a reason
+    instead of fabricating a number with a misleadingly precise date."""
+    series = [
+        {"obs_date": "2024-01-01", "value": 18.75},
+        {"obs_date": "2024-03-01", "value": 22.75},
+        {"obs_date": "2024-05-01", "value": 24.75},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *a, **k: series)
+    result = main.analytics_for("mpr", "2024-01-01", "2024-05-01", periods=3)
+    assert result["forecast"] == []
+    assert result["forecast_model"] is None
+    assert result["forecast_skipped_reason"] is not None
+
+
+def test_get_forecast_endpoint_steps_dates_by_real_days_for_daily_series(monkeypatch):
+    """Regression for #43 on the dedicated /api/v1/forecast/{id} endpoint
+    (separate code path from analytics_for, same bug)."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    series = [
+        {"obs_date": "2024-01-01", "value": 1000.0},
+        {"obs_date": "2024-01-02", "value": 1001.0},
+        {"obs_date": "2024-01-03", "value": 1002.0},
+        {"obs_date": "2024-01-04", "value": 1003.0},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: series)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/forecast/exchange_rate", params={"periods": 3})
+    assert r.status_code == 200
+    dates = [f["obs_date"] for f in r.json()["forecast"]]
+    assert dates == ["2024-01-05", "2024-01-06", "2024-01-07"]
+
+
+def test_get_forecast_endpoint_rejects_policy_decision_frequency(monkeypatch):
+    """Regression for #43: MPR forecasting is meaningless (irregular MPC
+    meeting dates, not a fixed interval) -- the dedicated endpoint should
+    say so with a 422, not return a fabricated forecast."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    series = [
+        {"obs_date": "2024-01-01", "value": 18.75},
+        {"obs_date": "2024-03-01", "value": 22.75},
+        {"obs_date": "2024-05-01", "value": 24.75},
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *a, **k: series)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/forecast/mpr")
+    assert r.status_code == 422
 
 
 def test_analytics_for_trend_direction_is_scale_aware_not_fixed_threshold(monkeypatch):
@@ -212,8 +290,28 @@ def test_analytics_for_trend_direction_is_scale_aware_not_fixed_threshold(monkey
     monkeypatch.setattr(main, "fetch", lambda *args, **kwargs: series)
     monkeypatch.setattr(main, "fetch_as_of", lambda *args, **kwargs: series)
     result = main.analytics_for("inflation", "2024-01-01", "2024-03-31", periods=1)
-    assert result["trend"]["slope_per_period"] == pytest.approx(0.03)
+    assert result["trend"]["slope_per_period"] == pytest.approx(0.03, abs=0.002)
     assert result["trend"]["direction"] == "rising"
+
+
+def test_analytics_for_trend_slope_uses_real_elapsed_time_not_row_index(monkeypatch):
+    """Audit #96: regressing on row index (0, 1, 2) instead of each
+    observation's real date assumes even spacing. Here the first gap is
+    1 day and the second is 100 days, but the value rises by 1 unit
+    either way -- row-index regression would fit a flat line of slope 1
+    "per index step" and mislabel the long second gap the same as the
+    short first one. Regressed on real elapsed time and converted back
+    via the series' own median gap (100 days here), the correct
+    per-period slope is ~1.5, not 1.0."""
+    series = [
+        {"obs_date": "2024-01-01", "value": 10.0},
+        {"obs_date": "2024-01-02", "value": 11.0},
+        {"obs_date": "2024-04-12", "value": 12.0},  # 101 days after day 0
+    ]
+    monkeypatch.setattr(main, "fetch", lambda *args, **kwargs: series)
+    monkeypatch.setattr(main, "fetch_as_of", lambda *args, **kwargs: series)
+    result = main.analytics_for("inflation", "2024-01-01", "2024-04-30", periods=1)
+    assert result["trend"]["slope_per_period"] == pytest.approx(1.5, abs=0.01)
 
 
 def test_analytics_for_year_over_year_change(monkeypatch):
@@ -1834,13 +1932,70 @@ def test_budget_office_get_raises_on_truncated_download(monkeypatch):
         bo._get_once("http://x/file.pdf", timeout=10.0)
 
 
+def test_budget_office_get_abandons_stuck_fetch_instead_of_hanging(monkeypatch):
+    """Confirmed live: a slow-trickling download can block forever inside
+    a single urlopen read call (the per-read timeout never fires), and a
+    ThreadPoolExecutor's "with" block re-blocks on shutdown(wait=True) for
+    that stuck thread even after future.result(timeout=...) gives up --
+    reproduced as a real ~45-minute hang on one document. _get must
+    actually return control (and eventually raise, after exhausting
+    retries) within a bounded time, not hang for however long the stuck
+    fetch takes."""
+    import time as time_module
+
+    from collectors import budget_office as bo
+
+    def never_returns(url, timeout):
+        time_module.sleep(timeout * 10)  # far longer than _get will wait
+        return b"too-late"
+
+    monkeypatch.setattr(bo, "_get_once", never_returns)
+
+    start = time_module.monotonic()
+    with pytest.raises(TimeoutError, match="abandoning"):
+        bo._get("http://x/slow.pdf", timeout=0.2, attempts=2, backoff=0)
+    elapsed = time_module.monotonic() - start
+    assert elapsed < 5, f"_get should abandon a stuck fetch quickly, took {elapsed:.1f}s"
+
+
+def test_budget_office_iter_resources_skips_years_before_table_3_9_format(monkeypatch):
+    """Confirmed on the live site: the 2009 report has no "Table 3.9" at
+    all -- it uses an unrelated "Table 3" about oil production, from
+    before the Budget Office adopted this report template. Fetching those
+    years is guaranteed-wasted work against a confirmed slow/flaky server,
+    every single collection run, so start_year must actually filter them
+    out rather than just being an unused parameter."""
+    from collectors import budget_office as bo
+
+    category_html = """
+    <a href="/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2009-first-quarter-budget-implementation-report">2009</a>
+    <a href="/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2018-first-quarter-budget-implementation-report">2018</a>
+    """
+    year_pages = {
+        "https://budgetoffice.gov.ng/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2009-first-quarter-budget-implementation-report":
+            '<a href="/index.php/2009q1/download">x</a>',
+        "https://budgetoffice.gov.ng/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2018-first-quarter-budget-implementation-report":
+            '<a href="/index.php/2018q1/download">x</a>',
+    }
+
+    def fake_get(url, **kwargs):
+        if url == bo.CATEGORY_URL:
+            return category_html.encode()
+        return year_pages[url].encode()
+
+    monkeypatch.setattr(bo, "_get", fake_get)
+
+    urls = list(bo._iter_resources(start_year=2015))
+    assert urls == ["https://budgetoffice.gov.ng/index.php/2018q1/download"]
+
+
 def test_budget_office_connector_skips_unparseable_document_without_aborting(monkeypatch, capsys):
     """One bad/unparseable/truncated document must not abort the whole
     run -- the other, good, documents must still be yielded -- and (audit
     #90) the skip must be visible in the run's own output."""
     from collectors import budget_office as bo
 
-    def fake_iter_resources():
+    def fake_iter_resources(start_year=2015):
         yield "http://x/bad.pdf"
         yield "http://x/good.pdf"
 
@@ -1895,6 +2050,9 @@ def test_collector_runner_upsert_writes_vintage_before_observation(monkeypatch):
         def __init__(self, name):
             self.name = name
 
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+        def range(self, *a, **k): return self
         def insert(self, *a, **k): return self
         def upsert(self, *a, **k): return self
 
@@ -1913,8 +2071,8 @@ def test_collector_runner_upsert_writes_vintage_before_observation(monkeypatch):
     rows = [{"indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8, "source": "NBS"}]
     written = runner._upsert(rows)
 
-    assert written == 1
-    assert order == ["observation_vintages", "observations"]
+    assert written == 1  # no existing row for this (id, date) -> new, written
+    assert order == ["observations", "observation_vintages", "observations"]
 
 
 def test_collector_runner_upsert_chunks_large_batches(monkeypatch):
@@ -1932,6 +2090,10 @@ def test_collector_runner_upsert_chunks_large_batches(monkeypatch):
     class _Query:
         def __init__(self, name):
             self.name = name
+
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+        def range(self, *a, **k): return self
 
         def insert(self, payload):
             calls.append((self.name, len(payload)))
@@ -1963,6 +2125,102 @@ def test_collector_runner_upsert_chunks_large_batches(monkeypatch):
         ("observation_vintages", 500), ("observations", 500),
         ("observation_vintages", 200), ("observations", 200),
     ]
+
+
+def test_collector_runner_upsert_skips_rows_whose_value_is_unchanged(monkeypatch):
+    """Audit #29/#122: every connector re-fetches its full history on every
+    run, so writing every row unconditionally reinserted full history into
+    observation_vintages daily (>70k rows/day observed, >25M/year). Only
+    rows whose value actually differs from what's already stored (or that
+    are new) should reach vintages/observations."""
+    from collectors import runner
+
+    monkeypatch.setenv("NPE_COLLECT_WRITE", "true")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-service-key")
+
+    writes = []
+
+    class _Query:
+        def __init__(self, name):
+            self.name = name
+
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+        def range(self, *a, **k): return self
+
+        def insert(self, payload):
+            writes.append((self.name, payload))
+            return self
+
+        def upsert(self, payload, on_conflict=None):
+            writes.append((self.name, payload))
+            return self
+
+        def execute(self):
+            class R:
+                data = [
+                    {"indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8},
+                    {"indicator_id": "inflation", "obs_date": "2025-02-01", "value": 15.4},
+                ]
+            return R()
+
+    class _FakeClient:
+        def table(self, name):
+            return _Query(name)
+
+    monkeypatch.setattr("supabase.create_client", lambda url, key: _FakeClient())
+
+    rows = [
+        {"indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8, "source": "NBS"},  # unchanged
+        {"indicator_id": "inflation", "obs_date": "2025-02-01", "value": 16.1, "source": "NBS"},  # revised
+        {"indicator_id": "inflation", "obs_date": "2025-03-01", "value": 14.1, "source": "NBS"},  # new
+    ]
+    written = runner._upsert(rows)
+
+    assert written == 2  # the unchanged 2025-01-01 row is skipped entirely
+    written_dates = {r["obs_date"] for _, payload in writes for r in payload}
+    assert written_dates == {"2025-02-01", "2025-03-01"}
+
+
+def test_collector_runner_fetch_existing_values_paginates_past_1000_rows(monkeypatch):
+    """PostgREST caps a single select at 1,000 rows by default. A connector
+    with a longer history than that (e.g. the exchange-rate feed's ~5,000
+    rows per currency) must have every existing row considered, not just
+    the first page -- otherwise rows past the first page would look "new"
+    every run and get rewritten/re-vintaged even when unchanged."""
+    import datetime as _dt
+
+    from collectors import runner
+
+    base = _dt.date(2020, 1, 1)
+    all_existing = [
+        {"indicator_id": "x", "obs_date": (base + _dt.timedelta(days=i)).isoformat(), "value": float(i)}
+        for i in range(1500)
+    ]
+
+    class _Query:
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+
+        def range(self, start, end):
+            self._start, self._end = start, end
+            return self
+
+        def execute(self):
+            class R:
+                pass
+            r = R()
+            r.data = all_existing[self._start:self._end + 1]
+            return r
+
+    class _FakeClient:
+        def table(self, name):
+            return _Query()
+
+    existing = runner._fetch_existing_values(_FakeClient(), {"x"})
+    assert len(existing) == 1500
+    assert existing[("x", all_existing[1499]["obs_date"])] == 1499.0
 
 
 def test_collector_runner_write_failure_in_one_connector_does_not_abort_others(tmp_path, monkeypatch):
@@ -2196,6 +2454,26 @@ def test_hypermedia_indicator_adds_analytics_and_export():
     links = main.hypermedia(_FakeRequest(), "/api/v1/gdp", indicator="gdp_growth")
     assert links["analytics"]["href"].endswith("/api/v1/analytics/gdp_growth")
     assert links["export_csv"]["href"].endswith("/api/v1/export/gdp_growth")
+
+
+def test_inflation_endpoint_core_field_uses_nbs_definition_of_core(monkeypatch):
+    """Audit #118: NBS's own CPI report headlines "all items less farm
+    produce AND energy" as Core Inflation (verified live against the
+    official Dec 2024 report: NBS states 29.28%, matching the
+    inflation_core_energy indicator; inflation_core -- "less farm produce"
+    only -- was a different, unlabelled 28.40% series). The "core" field
+    must fetch inflation_core_energy, not inflation_core."""
+    requested_ids = []
+
+    def fake_fetch(indicator_id, start, end):
+        requested_ids.append(indicator_id)
+        return []
+
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    main.get_inflation(_FakeRequest(), start="2020-01-01", end=None)
+
+    assert "inflation_core_energy" in requested_ids
+    assert "inflation_core" not in requested_ids
 
 
 def test_hypermedia_related_and_extra_links_resolve():
@@ -2861,6 +3139,34 @@ def test_api_v1_analytics_interpretation_matches_actual_sign_and_strength(monkey
     assert body["r"] < 0
     assert "negative" in body["interpretation"]
     assert "positive" not in body["interpretation"]
+
+
+def test_api_v1_analytics_averages_daily_fx_into_months_not_exact_date_match(monkeypatch):
+    """Regression for #46: inflation is one value per month; exchange_rate
+    is daily. The old code intersected exact date strings, so a month
+    only counted at all if exchange_rate happened to have an observation
+    on the 1st, and even then compared inflation's whole-month figure
+    against that single arbitrary day's rate. Here January has no
+    exchange_rate row on the 1st at all (so the old exact-match code
+    would have dropped the whole month) and the daily rates vary widely
+    within each month, so a correct fix must average them per month."""
+    monkeypatch.delenv("NPE_API_KEYS", raising=False)
+    monkeypatch.setenv("NPE_RATE_LIMIT_PER_MIN", "1000")
+    main._rate_state.clear()
+    def fake_fetch(indicator_id, start, end):
+        if indicator_id == "inflation":
+            return [{"obs_date": "2020-01-01", "value": 10.0}, {"obs_date": "2020-02-01", "value": 20.0}]
+        return [  # no 2020-01-01 row at all; daily rates vary within each month
+            {"obs_date": "2020-01-03", "value": 100.0}, {"obs_date": "2020-01-10", "value": 200.0},
+            {"obs_date": "2020-02-01", "value": 300.0}, {"obs_date": "2020-02-15", "value": 500.0},
+        ]
+    monkeypatch.setattr(main, "fetch", fake_fetch)
+    client = TestClient(main.app)
+    r = client.get("/api/v1/analytics")
+    body = r.json()
+    assert body["pearson_correlation"]["n"] == 2  # both months present despite no Jan-1 fx row
+    assert body["exchange_rate_peak"]["value"] == pytest.approx(400.0)  # mean(300, 500), not a single day
+    assert "month" in body["exchange_rate_peak"]
 
 
 def test_world_bank_connector_end_year_defaults_to_today_not_2026(monkeypatch):

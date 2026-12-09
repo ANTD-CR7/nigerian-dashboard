@@ -2,17 +2,19 @@
 FILE: project/database/seed/load_seed.py
 
 PURPOSE:
-    Reproduces the full dataset (3 data sources, 122 indicators, 12,100
+    Reproduces the full dataset (3 data sources, 493 indicators, 356,251
     observations) from the CSV snapshot in this folder into Supabase.
     This is the single source of truth for "how does the data get into
     the database" -- it replaces the old load_data.py / load_gdp.py /
     load_other_indicators.py scripts, which only ever covered 5 of the
-    122 indicators now in use.
+    indicators now in use.
 
-    The CSV snapshot was generated from the live database on 2026-06-28.
-    Re-running this script is always safe: every table uses an upsert
-    keyed on its primary/unique key, so existing rows are updated in
-    place rather than duplicated.
+    The CSV snapshot was regenerated from the live database on 2026-12-09
+    (see export_seed.py in this folder -- re-run that periodically to
+    keep this snapshot from drifting stale again; audit #85). Re-running
+    this script is always safe: every table uses an upsert keyed on its
+    primary/unique key, so existing rows are updated in place rather than
+    duplicated.
 
 HOW TO RUN:
     pip install supabase
