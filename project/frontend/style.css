@@ -88,6 +88,10 @@ button { font-family: var(--font-body); cursor: pointer; border: none; backgroun
   font-family: var(--font-mono); font-size: 0.52rem;
   color: var(--green-text); letter-spacing: 0.14em; opacity: 0.75;
 }
+/* Audit #25/#70: swapped in by npeMarkStaleIfOld() for pages whose own
+   series is stale, instead of the blanket green "LIVE" claim. */
+.logo-live.logo-live-stale { color: var(--slate); opacity: 0.85; }
+.logo-pulse.logo-pulse-stale { background: var(--slate); animation: none; }
 @keyframes pulse-dot {
   0%,100% { box-shadow: 0 0 0 0 rgba(0,135,81,0.6); }
   50%      { box-shadow: 0 0 0 5px rgba(0,135,81,0); }
