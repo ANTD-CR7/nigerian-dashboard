@@ -107,6 +107,7 @@ async function load(start,end){
   const extra=(start&&end)?`&obs_date=gte.${start}&obs_date=lte.${end}`:'';
   const[extRes,cin,ta,surplus,income]=await Promise.all([fetchSB('cbn_annual_ext_reserve',extra),fetchSB('cbn_annual_cin_c',extra),fetchSB('cbn_annual_total_assets',extra),fetchSB('cbn_annual_surplus',extra),fetchSB('cbn_annual_total_income',extra)]);
   if(!extRes.length){document.getElementById('filter-status').textContent='No data in range';return;}
+  npeMarkStaleIfOld(extRes[extRes.length-1].obs_date, 730); // annual series: ~1yr reporting lag is normal
   const labels=extRes.map(d=>fmtYear(d.obs_date));
   document.getElementById('loading-main').style.display='none';document.getElementById('chart-main').style.display='block';
   const taMap={};ta.forEach(d=>taMap[d.obs_date]=d.value);

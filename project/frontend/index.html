@@ -876,7 +876,12 @@ async function loadCoverage() {
   // whenever the API didn't return a parseable count. Show "—" instead of
   // a fabricated number when the real total isn't available.
   try {
-    const r = await fetch(`${SB}/observations?select=count`, { headers: { ...H, Prefer: 'count=exact' } });
+    // Audit #65: `select=count` asks PostgREST for a literal column named
+    // "count" (it doesn't exist on observations) and 500s -- confirmed
+    // live. The exact row count comes from the Content-Range response
+    // header on any request with Prefer: count=exact, so select the
+    // smallest real column and cap the body at 1 row instead.
+    const r = await fetch(`${SB}/observations?select=id&limit=1`, { headers: { ...H, Prefer: 'count=exact' } });
     const raw = r.headers.get('content-range')?.split('/')?.[1];
     const total = raw && raw !== '*' ? Number(raw) : null;
     document.getElementById('coverage-total').textContent = Number.isFinite(total) ? total.toLocaleString() : '—';

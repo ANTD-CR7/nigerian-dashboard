@@ -106,6 +106,7 @@ async function load(start,end){
   const extra=(start&&end)?`&obs_date=gte.${start}&obs_date=lte.${end}`:'';
   const[ta,tl,gold,gd,bd]=await Promise.all([sb('cbn_total_assets',extra),sb('cbn_total_liabilities',extra),sb('cbn_gold',extra),sb('cbn_govt_deposits',extra),sb('cbn_bankers_deposits',extra)]);
   if(!ta.length){document.getElementById('filter-status').textContent='No data in range';return;}
+  npeMarkStaleIfOld(ta[ta.length-1].obs_date);
   const labels=ta.map(d=>fmt(d.obs_date));
   document.getElementById('loading-main').style.display='none';document.getElementById('chart-main').style.display='block';
   const existingMain=Chart.getChart(document.getElementById('chart-main'));if(existingMain)existingMain.destroy();

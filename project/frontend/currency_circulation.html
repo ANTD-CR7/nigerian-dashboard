@@ -96,6 +96,7 @@ async function load(start,end){
   const extra=(start&&end)?`&obs_date=gte.${start}&obs_date=lte.${end}`:'';
   const data=await sb('currency_circulation_full',extra);
   if(!data.length){document.getElementById('filter-status').textContent='No data in range';return;}
+  npeMarkStaleIfOld(data[data.length-1].obs_date);
   const latestCin=data[data.length-1];
   renderTakeaway('tk-cin',{value:latestCin.value,prev:data.length>1?data[data.length-2].value:null,prevLabel:'vs prev reading',dateLabel:fmt(latestCin.obs_date),source:'CBN',format:v=>'₦'+(v/1e6).toFixed(2)+'T'});
   const annots=(typeof npeEventAnnotations==='function')?npeEventAnnotations(data.map(d=>d.obs_date)):{};

@@ -634,6 +634,28 @@ function npeApplyEndYear() {
   document.querySelectorAll('.npe-end-year').forEach(function (el) { el.textContent = year; });
 }
 
+// Audit #25/#70: the nav "LIVE" badge is identical on every page regardless
+// of whether that page's own series is actually current -- confirmed live,
+// e.g. the annual financial statement (2012), CBN balance sheet (Nov 2023)
+// and currency-in-circulation (Aug 2024) pages all still said "LIVE". A
+// page that knows its own series' latest date can call this once that date
+// is in hand; anything older than thresholdDays swaps the badge for a
+// dated, muted one instead of the blanket claim. Pages with no single
+// "freshness" series (About, Roadmap, API docs, etc.) don't call this, so
+// their badge keeps meaning what it actually means there: the platform
+// itself is live, not a claim about any one series.
+function npeMarkStaleIfOld(latestDateStr, thresholdDays) {
+  if (!latestDateStr) return;
+  var latest = new Date(latestDateStr);
+  if (isNaN(latest)) return;
+  var days = (Date.now() - latest.getTime()) / 86400000;
+  if (days <= (thresholdDays || 400)) return;
+  var badge = document.querySelector('.logo-live');
+  var dot = document.querySelector('.logo-pulse');
+  if (badge) { badge.textContent = 'AS OF ' + latestDateStr.slice(0, 7); badge.classList.add('logo-live-stale'); badge.title = 'This page’s series was last updated ' + latestDateStr + '.'; }
+  if (dot) dot.classList.add('logo-pulse-stale');
+}
+
 function npeCategory(id) {
   if (id === 'gdp_growth' || id === 'gdp_usd' || id === 'gdp_gdPatCurrentMarketPrices' || id === 'gdp_netTaxesOnProducts') return 'Economy — GDP & Output';
   if (/^gdp_/.test(id)) return 'GDP by Sector';
