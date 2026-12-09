@@ -222,17 +222,34 @@ def _upsert(rows) -> int:
     append-only, never-pruned table for data that mostly never changes day
     to day. Only rows whose value actually differs from what's already
     stored (or that are new) get a vintage entry and an observations write;
-    unchanged rows are skipped entirely."""
+    unchanged rows are skipped entirely.
+
+    This function is only ever called once the caller has already decided
+    to write (run(write_db=True), itself gated on --write/NPE_COLLECT_WRITE
+    at the CLI level) -- by this point, a missing/invalid credential is a
+    misconfiguration, not an intentional demo-safe no-op, and must fail
+    loudly. For ~2 weeks this instead silently `return`ed 0 with no
+    exception and no log line, so the scheduled collector reported
+    "success" every single day while writing nothing at all -- caught only
+    by chance, not by anything in this codebase. See run()'s write_errors
+    handling and main()'s exit code for how this propagates to a failed,
+    visibly red GitHub Actions run instead of a silent no-op."""
     if os.environ.get("NPE_COLLECT_WRITE", "").lower() != "true":
         return 0
     url = os.environ.get("SUPABASE_URL")
     key = os.environ.get("SUPABASE_SERVICE_KEY")
     if not url or not key:
-        return 0
+        missing = [name for name, val in (("SUPABASE_URL", url), ("SUPABASE_SERVICE_KEY", key)) if not val]
+        raise RuntimeError(
+            f"NPE_COLLECT_WRITE=true but {', '.join(missing)} is not set -- "
+            "writes were requested but cannot happen. Refusing to silently "
+            "no-op (this exact gap let the collector report \"success\" for "
+            "~2 weeks while writing zero rows)."
+        )
     try:
         from supabase import create_client
-    except ImportError:
-        return 0
+    except ImportError as exc:
+        raise RuntimeError("NPE_COLLECT_WRITE=true but the supabase package is not installed") from exc
     client = create_client(url, key)
     if not rows:
         return 0
@@ -267,6 +284,18 @@ def main():
     args = ap.parse_args()
     summary = run(write_db=args.write, out_dir=args.out)
     print(json.dumps(summary, indent=2))
+    # A write was requested but every connector's write raised (e.g. a
+    # missing/invalid credential) -- this must fail the whole job (a red
+    # GitHub Actions run, which GitHub emails the repo owner about by
+    # default) rather than exit 0 and look identical to a normal day with
+    # nothing to update. See _upsert()'s docstring for the incident this
+    # closes: a missing SUPABASE_SERVICE_KEY secret caused ~2 weeks of
+    # silently writing zero rows while every run reported "success".
+    if args.write and summary["write_errors"]:
+        raise SystemExit(
+            f"collectors.runner: write_errors on {len(summary['write_errors'])} "
+            f"connector(s), see above -- failing the job so this cannot go unnoticed again."
+        )
 
 
 if __name__ == "__main__":
