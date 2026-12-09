@@ -1932,13 +1932,70 @@ def test_budget_office_get_raises_on_truncated_download(monkeypatch):
         bo._get_once("http://x/file.pdf", timeout=10.0)
 
 
+def test_budget_office_get_abandons_stuck_fetch_instead_of_hanging(monkeypatch):
+    """Confirmed live: a slow-trickling download can block forever inside
+    a single urlopen read call (the per-read timeout never fires), and a
+    ThreadPoolExecutor's "with" block re-blocks on shutdown(wait=True) for
+    that stuck thread even after future.result(timeout=...) gives up --
+    reproduced as a real ~45-minute hang on one document. _get must
+    actually return control (and eventually raise, after exhausting
+    retries) within a bounded time, not hang for however long the stuck
+    fetch takes."""
+    import time as time_module
+
+    from collectors import budget_office as bo
+
+    def never_returns(url, timeout):
+        time_module.sleep(timeout * 10)  # far longer than _get will wait
+        return b"too-late"
+
+    monkeypatch.setattr(bo, "_get_once", never_returns)
+
+    start = time_module.monotonic()
+    with pytest.raises(TimeoutError, match="abandoning"):
+        bo._get("http://x/slow.pdf", timeout=0.2, attempts=2, backoff=0)
+    elapsed = time_module.monotonic() - start
+    assert elapsed < 5, f"_get should abandon a stuck fetch quickly, took {elapsed:.1f}s"
+
+
+def test_budget_office_iter_resources_skips_years_before_table_3_9_format(monkeypatch):
+    """Confirmed on the live site: the 2009 report has no "Table 3.9" at
+    all -- it uses an unrelated "Table 3" about oil production, from
+    before the Budget Office adopted this report template. Fetching those
+    years is guaranteed-wasted work against a confirmed slow/flaky server,
+    every single collection run, so start_year must actually filter them
+    out rather than just being an unused parameter."""
+    from collectors import budget_office as bo
+
+    category_html = """
+    <a href="/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2009-first-quarter-budget-implementation-report">2009</a>
+    <a href="/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2018-first-quarter-budget-implementation-report">2018</a>
+    """
+    year_pages = {
+        "https://budgetoffice.gov.ng/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2009-first-quarter-budget-implementation-report":
+            '<a href="/index.php/2009q1/download">x</a>',
+        "https://budgetoffice.gov.ng/index.php/resources/internal-resources/reports/quarterly-budget-implementation/2018-first-quarter-budget-implementation-report":
+            '<a href="/index.php/2018q1/download">x</a>',
+    }
+
+    def fake_get(url, **kwargs):
+        if url == bo.CATEGORY_URL:
+            return category_html.encode()
+        return year_pages[url].encode()
+
+    monkeypatch.setattr(bo, "_get", fake_get)
+
+    urls = list(bo._iter_resources(start_year=2015))
+    assert urls == ["https://budgetoffice.gov.ng/index.php/2018q1/download"]
+
+
 def test_budget_office_connector_skips_unparseable_document_without_aborting(monkeypatch, capsys):
     """One bad/unparseable/truncated document must not abort the whole
     run -- the other, good, documents must still be yielded -- and (audit
     #90) the skip must be visible in the run's own output."""
     from collectors import budget_office as bo
 
-    def fake_iter_resources():
+    def fake_iter_resources(start_year=2015):
         yield "http://x/bad.pdf"
         yield "http://x/good.pdf"
 
