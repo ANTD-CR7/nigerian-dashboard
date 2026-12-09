@@ -18,7 +18,7 @@ import statistics
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -925,6 +925,27 @@ def add_months(value: date, months: int) -> date:
     return date(year, month, day)
 
 
+def add_periods(value: date, frequency: str, periods_n: int) -> date:
+    """Advance `value` by `periods_n` real periods of the given frequency.
+
+    Audit #43: forecast dates used to always step by meta["period_months"]
+    months regardless of frequency -- for a daily series like
+    exchange_rate (period_months=1, kept at 1 to describe cadence for
+    other purposes, not forecast stepping) this meant each forecast step
+    jumped a full month into the future while claiming to be the next
+    daily point. Step by the frequency's own real unit instead."""
+    freq = (frequency or "").lower()
+    if freq == "daily":
+        return value + timedelta(days=periods_n)
+    if freq == "weekly":
+        return value + timedelta(weeks=periods_n)
+    if freq == "quarterly":
+        return add_months(value, periods_n * 3)
+    if freq == "annual":
+        return add_months(value, periods_n * 12)
+    return add_months(value, periods_n)
+
+
 def store_observation(payload: ObservationIn, commit: bool = False):
     require_indicator(payload.indicator_id)
     row = {
@@ -1082,18 +1103,30 @@ def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
     # Holt-Winters (additive) forecast with prediction intervals, replacing the
     # old straight-line projection. Seasonal period is inferred from frequency;
     # short series fall back to Holt's linear trend automatically.
-    m = forecasting.season_length_for(meta["frequency"])
-    hw = forecasting.holt_winters(values, m, periods)
+    #
+    # Audit #43: "policy decision" series (MPR) only change at irregular MPC
+    # meeting dates set by committee vote, not on any fixed real-time
+    # cadence -- there's no "next period" for a continuous-time trend model
+    # to project onto. Rather than fabricate a number with a misleadingly
+    # precise forecast date, forecasting is skipped for this frequency and
+    # the reason is reported instead of an empty list with no explanation.
     forecast = []
-    for entry in hw["forecast"]:
-        projected_date = add_months(latest_date, meta["period_months"] * entry["step"])
-        forecast.append({
-            "obs_date": projected_date.isoformat(),
-            "value": entry["value"],
-            "lower_95": entry["lower"],
-            "upper_95": entry["upper"],
-            "method": hw["method"],
-        })
+    forecast_skipped_reason = None
+    if meta["frequency"] == "policy decision":
+        forecast_skipped_reason = ("Forecasting is not meaningful for this series: MPR only changes at "
+                                    "irregular MPC meeting dates, not on a fixed time interval.")
+    else:
+        m = forecasting.season_length_for(meta["frequency"])
+        hw = forecasting.holt_winters(values, m, periods)
+        for entry in hw["forecast"]:
+            projected_date = add_periods(latest_date, meta["frequency"], entry["step"])
+            forecast.append({
+                "obs_date": projected_date.isoformat(),
+                "value": entry["value"],
+                "lower_95": entry["lower"],
+                "upper_95": entry["upper"],
+                "method": hw["method"],
+            })
 
     # Audit #42: a fixed +/-0.05 threshold on the raw slope ignores the
     # series' own scale -- meaningless noise for a billions-of-naira
@@ -1129,7 +1162,8 @@ def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
             "params": hw["params"],
             "residual_std_error": hw["residual_std_error"],
             "confidence": hw["confidence"],
-        },
+        } if forecast_skipped_reason is None else None,
+        "forecast_skipped_reason": forecast_skipped_reason,
         "context": context,
     }
 
@@ -1538,11 +1572,19 @@ def get_forecast(
     if len(values) < 3:
         raise HTTPException(status_code=422, detail="Need at least 3 observations to forecast.")
 
+    # Audit #43: same fix as analytics_for() -- step dates by the series'
+    # real frequency, not always by meta["period_months"] months, and skip
+    # forecasting entirely for "policy decision" series (MPR), which only
+    # change at irregular MPC meeting dates with no fixed real-time cadence.
+    if meta["frequency"] == "policy decision":
+        raise HTTPException(status_code=422, detail="Forecasting is not meaningful for this series: MPR only "
+                                                      "changes at irregular MPC meeting dates, not on a fixed "
+                                                      "time interval.")
     last_date = datetime.strptime(rows[-1]["obs_date"], "%Y-%m-%d").date()
     m = forecasting.season_length_for(meta["frequency"])
     hw = forecasting.holt_winters(values, m, periods, ci=confidence)
     for entry in hw["forecast"]:
-        entry["obs_date"] = add_months(last_date, meta["period_months"] * entry["step"]).isoformat()
+        entry["obs_date"] = add_periods(last_date, meta["frequency"], entry["step"]).isoformat()
 
     return {
         "indicator_id": indicator_id,
