@@ -143,8 +143,8 @@ set_run(sub.text_frame.paragraphs[0].add_run(), "A 2020–2026 Case Study  ·  �
 meta = box(s, Inches(0.9), Inches(5.0), Inches(11.5), Inches(2.0))
 lines = [
     ("By:  ", "Taoheed Abdulmanan Olaosebikan   (22/10267)"),
-    ("Supervisor:  ", "Miss Ilori Deborah"),
-    ("Head of Department:  ", "Dr. Ayorinde Oduroye"),
+    ("Supervisor:  ", "[Project Supervisor]"),
+    ("Head of Department:  ", "[Head of Department]"),
     ("Department:  ", "Computer Science, College of Science and Information Science (COSIS)"),
     ("Date:  ", "July 2026"),
 ]
