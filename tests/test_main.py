@@ -1121,7 +1121,9 @@ def test_cbn_nominal_gdp_connector_annual_vs_quarterly_and_field_mapping(monkeyp
     """1981-2009 has only Annual rows; 2010-2024 has both Annual and
     Q1-Q4 rows for the same year, which would collide on obs_date if both
     were kept. Quarterly is used for 2010+, Annual only as a pre-2010
-    fallback -- the 2010+ Annual row must be skipped entirely."""
+    fallback -- the 2010+ Annual row must be skipped entirely. Dates are
+    quarter-END/annual-Dec31 (audit #84), matching every other gdp_*
+    series -- this used to be the one quarter-start holdout."""
     from collectors import cbn_nominal_gdp as gdp
 
     payload = [
@@ -1139,11 +1141,11 @@ def test_cbn_nominal_gdp_connector_annual_vs_quarterly_and_field_mapping(monkeyp
     for r in rows:
         by_date.setdefault(r["obs_date"], {})[r["indicator_id"]] = r["value"]
 
-    assert by_date["2005-01-01"] == {"gdp_cp_agriculture": pytest.approx(100.0), "gdp_cp_basic_prices": pytest.approx(500.0)}
-    assert by_date["2024-01-01"] == {"gdp_cp_agriculture": pytest.approx(10137.04), "gdp_cp_basic_prices": pytest.approx(58855.14)}
+    assert by_date["2005-12-31"] == {"gdp_cp_agriculture": pytest.approx(100.0), "gdp_cp_basic_prices": pytest.approx(500.0)}
+    assert by_date["2024-03-31"] == {"gdp_cp_agriculture": pytest.approx(10137.04), "gdp_cp_basic_prices": pytest.approx(58855.14)}
     # Q3: blank agriculture skipped per-field, basic_prices still present
-    assert by_date["2024-07-01"] == {"gdp_cp_basic_prices": pytest.approx(60000.0)}
-    assert "2024-01-01" in by_date and len([d for d in by_date if d.startswith("2024")]) == 2  # Annual(999) never landed
+    assert by_date["2024-09-30"] == {"gdp_cp_basic_prices": pytest.approx(60000.0)}
+    assert "2024-03-31" in by_date and len([d for d in by_date if d.startswith("2024")]) == 2  # Annual(999) never landed
 
 
 def test_cbn_nominal_gdp_connector_drops_net_taxes_inconsistent_with_identity(monkeypatch):
@@ -1164,18 +1166,18 @@ def test_cbn_nominal_gdp_connector_drops_net_taxes_inconsistent_with_identity(mo
     monkeypatch.setattr(gdp, "_get", lambda url: payload)
     rows = list(gdp.CBNNominalGDPConnector().fetch())
 
-    q4 = {r["indicator_id"]: r["value"] for r in rows if r["obs_date"] == "2023-10-01"}
+    q4 = {r["indicator_id"]: r["value"] for r in rows if r["obs_date"] == "2023-12-31"}
     assert q4 == {"gdp_cp_basic_prices": pytest.approx(65908.26), "gdp_cp_market_prices": pytest.approx(67668.48)}
-    q3 = {r["indicator_id"]: r["value"] for r in rows if r["obs_date"] == "2023-07-01"}
+    q3 = {r["indicator_id"]: r["value"] for r in rows if r["obs_date"] == "2023-09-30"}
     assert q3["gdp_cp_net_taxes_on_products"] == pytest.approx(1395.76)  # consistent row: kept
 
 
 def test_cbn_real_gdp_connector_quarter_end_dates_and_reused_ids(monkeypatch):
     """Mirrors the Nominal GDP connector's annual/quarterly collision
-    avoidance, but with quarter-END dates (matching the existing
-    gdp_agriculture/etc ids' established convention, not gdp_growth's
-    quarter-start) so refreshing those 7 reused ids correctly overwrites
-    their existing rows instead of creating parallel duplicates."""
+    avoidance, with quarter-END dates (matching the existing
+    gdp_agriculture/etc ids' established convention) so refreshing those
+    7 reused ids correctly overwrites their existing rows instead of
+    creating parallel duplicates."""
     from collectors import cbn_real_gdp as rgdp
 
     payload = [

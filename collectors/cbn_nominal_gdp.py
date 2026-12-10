@@ -17,12 +17,19 @@
 #
 # 1981-2009 has only period="Annual" rows (one per year). 2010-2024 has
 # BOTH "Annual" and "Q1"-"Q4" rows for the same year -- an Annual row and
-# a Q1 row for the same year would collide on obs_date if both were kept
-# (both map to e.g. 2010-01-01). Uses quarterly granularity for 2010+
-# (matches the existing gdp_growth indicator's quarterly convention) and
-# only falls back to the Annual row for years before quarterly data
-# exists -- the Annual row for 2010+ years is intentionally skipped, not
-# double-counted.
+# a Q4 row for the same year would collide on obs_date if both were kept
+# (both would map to e.g. 2010-12-31). Uses quarterly granularity for
+# 2010+ and only falls back to the Annual row for years before quarterly
+# data exists -- the Annual row for 2010+ years is intentionally skipped,
+# not double-counted.
+#
+# Date convention (audit #84): quarter-END dates (2024-03-31, 2024-06-30,
+# ...; annual years at YYYY-12-31) -- matches cbn_real_gdp.py's 7 refreshed
+# ids and every other gdp_* series on the platform. This used to be
+# quarter-START, the one family of GDP ids that disagreed with everything
+# else; project/database/corrections/2026-12-10_gdp_date_convention.sql
+# rewrites the already-live rows this connector wrote under the old
+# convention to match.
 #
 # source is "NBS", not "CBN": CBN republishes this live, but NBS is the
 # originating agency, same attribution as the existing (stale) gdp_*
@@ -97,7 +104,7 @@ FIELD_MAP = {
     "gdPatCurrentMarketPrices": "gdp_cp_market_prices",
 }
 
-QUARTER_START_MONTH = {"Q1": "01", "Q2": "04", "Q3": "07", "Q4": "10"}
+QUARTER_END = {"Q1": "03-31", "Q2": "06-30", "Q3": "09-30", "Q4": "12-31"}
 
 
 def _get(url):
@@ -116,12 +123,12 @@ class CBNNominalGDPConnector(Connector):
             if period == "Annual":
                 if int(year) >= 2010:
                     continue  # covered by this year's quarterly rows instead
-                obs_date = f"{year}-01-01"
+                obs_date = f"{year}-12-31"
             else:
-                month = QUARTER_START_MONTH.get(period)
-                if month is None:
+                month_day = QUARTER_END.get(period)
+                if month_day is None:
                     continue
-                obs_date = f"{year}-{month}-01"
+                obs_date = f"{year}-{month_day}"
 
             # basic_prices + net_taxes_on_products == market_prices is a hard
             # national-accounts identity, true in 103 of 104 live rows. The one
