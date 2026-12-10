@@ -2522,6 +2522,22 @@ def test_collector_runner_upsert_skips_rows_whose_value_is_unchanged(monkeypatch
     assert written_dates == {"2025-02-01", "2025-03-01"}
 
 
+def test_value_changed_ignores_float_noise_past_the_column_precision():
+    """Regression for #108: a value round-tripping through a connector's
+    own parsing (an xlsx cell, a computed float) typically isn't the exact
+    same binary float as the already-rounded value PostgREST returns --
+    confirmed live, this was still writing fresh, functionally identical
+    vintage rows for ~98% of "changed" writes even after the #29/#122
+    incremental-write guard landed, because the old comparison was a raw
+    `!=` with no awareness of the value column's NUMERIC(20,4) precision."""
+    from collectors.runner import _value_changed
+
+    assert _value_changed(143.0053, 143.00529999999998) is False  # same at 4dp
+    assert _value_changed(143.0053, 143.0057) is True  # a real revision
+    assert _value_changed(None, 143.0053) is True  # genuinely new row
+    assert _value_changed("13.3190", 13.3192) is True  # real small revision, as strings too
+
+
 def test_collector_runner_fetch_existing_values_paginates_past_1000_rows(monkeypatch):
     """PostgREST caps a single select at 1,000 rows by default. A connector
     with a longer history than that (e.g. the exchange-rate feed's ~5,000
@@ -3529,6 +3545,169 @@ def test_world_bank_connector_end_year_defaults_to_today_not_2026(monkeypatch):
     list(WorldBankConnector().fetch())
     assert seen_urls
     assert all(":2031" in u for u in seen_urls)
+
+
+def test_world_bank_connector_also_feeds_legacy_gdp_usd_id(monkeypatch):
+    """Regression for #83: nothing collected gdp_usd going forward even
+    though it's the same World Bank NY.GDP.MKTP.CD series (just scaled to
+    USD Billions) the existing wb_gdp_usd id already fetches. gdp_usd uses
+    annual Dec-31 (audit #84, matching every other gdp_* series), while
+    wb_gdp_usd keeps World Bank's own Jan-1 convention."""
+    def fake_get(self, url):
+        if "NY.GDP.MKTP.CD" in url:
+            return [{}, [{"date": "2025", "value": 290794361542.112}]]
+        return [{}, []]
+    monkeypatch.setattr(WorldBankConnector, "_get", fake_get)
+    rows = list(WorldBankConnector().fetch())
+    gdp_usd_rows = [r for r in rows if r["indicator_id"] == "gdp_usd"]
+    wb_gdp_usd_rows = [r for r in rows if r["indicator_id"] == "wb_gdp_usd"]
+    assert len(gdp_usd_rows) == 1
+    assert gdp_usd_rows[0]["obs_date"] == "2025-12-31"
+    assert gdp_usd_rows[0]["value"] == pytest.approx(290.794361542112)
+    assert len(wb_gdp_usd_rows) == 1
+    assert wb_gdp_usd_rows[0]["obs_date"] == "2025-01-01"
+    assert wb_gdp_usd_rows[0]["value"] == pytest.approx(290794361542.112)
+
+
+def _make_gdp_growth_workbook(rows_by_quarter):
+    """Builds a minimal "real gdp growth rate %" sheet matching NBS's
+    confirmed live layout: a sparse year row, a quarter-label row (with a
+    trailing "Total" column that must be skipped), and a headline row
+    found by label (not position) so a future rebasing's wording still
+    matches. rows_by_quarter: ordered list of (year_or_None, quarter_label,
+    value) -- year_or_None reuses the previous column's year, like the
+    real sparse header row."""
+    import io
+
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "real gdp growth rate %"
+    ws.cell(3, 1, "Real Growth Rate (%)")
+    year_row, quarter_row, headline_row = 6, 7, 63
+    ws.cell(8, 1, "ACTIVITY SECTOR")
+    ws.cell(headline_row, 1, " GDP at 2019 constant price")
+    last_year = None
+    for col, (year, label, value) in enumerate(rows_by_quarter, start=2):
+        if year is not None and year != last_year:
+            ws.cell(year_row, col, year)
+            last_year = year
+        ws.cell(quarter_row, col, label)
+        ws.cell(headline_row, col, value)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_nbs_gdp_growth_parses_headline_row_and_skips_total_column():
+    """Regression for #83: nothing collects gdp_growth going forward.
+    Confirms the real sheet/row-label/column-header structure (captured
+    live from NBS's own Q1 2025 and Q3 2026 GDP Tables files) parses into
+    the right (year, quarter) -> value pairs, and that the annual "Total"
+    column (not a real quarter) is never mistaken for one."""
+    from collectors.nbs_gdp_growth import _parse_real_growth_rows
+
+    xlsx_bytes = _make_gdp_growth_workbook([
+        (2024, "Q1", 2.27), (None, "Q2", 3.48), (None, "Q3", 3.86),
+        (None, "Q4", 3.76), (None, "Total", 3.35), (2025, "Q1", 3.13),
+    ])
+    rows = list(_parse_real_growth_rows(xlsx_bytes))
+    assert rows == [
+        (2024, "Q1", 2.27), (2024, "Q2", 3.48), (2024, "Q3", 3.86),
+        (2024, "Q4", 3.76), (2025, "Q1", 3.13),
+    ]
+
+
+def test_nbs_gdp_growth_connector_stops_once_min_year_is_covered(monkeypatch):
+    """Regression for the connector itself crawling all ~14 catalog
+    resources every run (confirmed live: ~30 minutes against this slow
+    server) when each report republishes ~2 trailing years of quarters --
+    once a file's own earliest column reaches back to min_year, every
+    older resource can only repeat quarters a newer one already gave us."""
+    import json
+
+    from collectors import nbs_gdp_growth as gg
+
+    newest = _make_gdp_growth_workbook([(2025, "Q1", 3.13), (None, "Q2", 4.23)])
+    resources = {"resources": [
+        {"resource_id": "2", "filename": "newest.xlsx", "url": "http://x/newest"},
+        {"resource_id": "1", "filename": "older.xlsx", "url": "http://x/older"},
+    ]}
+
+    def fake_get(url, timeout=60.0):
+        if url == gg.RESOURCES_URL:
+            return json.dumps(resources).encode()
+        if url == "http://x/newest":
+            return newest
+        raise AssertionError(f"the older resource must never be fetched once min_year is covered, got {url}")
+
+    monkeypatch.setattr(gg, "_get", fake_get)
+    rows = list(gg.NBSGDPGrowthConnector().fetch(min_year=2025))
+    by_date = {r["obs_date"]: r["value"] for r in rows}
+    assert by_date == {"2025-03-31": pytest.approx(3.13), "2025-06-30": pytest.approx(4.23)}
+
+
+def test_nbs_gdp_growth_connector_extracts_xlsx_from_zip(monkeypatch):
+    """The newer quarterly resources bundle a .pdf and a .xlsx in one .zip
+    (confirmed live for every quarter from Q2 2025 on) -- the .xlsx member
+    must still be found and parsed."""
+    import io
+    import json
+    import zipfile
+
+    from collectors import nbs_gdp_growth as gg
+
+    xlsx_bytes = _make_gdp_growth_workbook([(2025, "Q1", 3.13)])
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w") as z:
+        z.writestr("Q1_2025_GDP_Report.pdf", b"%PDF-fake")
+        z.writestr("Q1_2025_GDP.xlsx", xlsx_bytes)
+
+    resources = {"resources": [
+        {"resource_id": "1", "filename": "Q1_2025_GDP_Report.zip", "url": "http://x/zip"},
+    ]}
+
+    def fake_get(url, timeout=60.0):
+        if url == gg.RESOURCES_URL:
+            return json.dumps(resources).encode()
+        assert url == "http://x/zip"
+        return zip_buf.getvalue()
+
+    monkeypatch.setattr(gg, "_get", fake_get)
+    found = list(gg._iter_gdp_report_resources())
+    assert len(found) == 1
+    assert found[0][1] == "Q1_2025_GDP.xlsx"
+
+
+def test_nbs_gdp_growth_connector_skips_resource_without_expected_sheet(monkeypatch):
+    """A resource that doesn't have the "real gdp growth rate %" sheet at
+    all (an older pre-rebasing-era format, or a parse failure) must be
+    skipped, never guessed at or raised."""
+    import io
+    import json
+
+    import openpyxl
+
+    from collectors import nbs_gdp_growth as gg
+
+    wb = openpyxl.Workbook()
+    other_format = io.BytesIO()
+    wb.save(other_format)
+
+    resources = {"resources": [
+        {"resource_id": "1", "filename": "old_format.xlsx", "url": "http://x/old"},
+    ]}
+
+    def fake_get(url, timeout=60.0):
+        if url == gg.RESOURCES_URL:
+            return json.dumps(resources).encode()
+        return other_format.getvalue()
+
+    monkeypatch.setattr(gg, "_get", fake_get)
+    rows = list(gg.NBSGDPGrowthConnector().fetch(min_year=2025))
+    assert rows == []
 
 
 def test_gdp_sectors_is_marked_deprecated_and_points_to_gdp_real(monkeypatch):
