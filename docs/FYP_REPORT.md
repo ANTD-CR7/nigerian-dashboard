@@ -34,7 +34,7 @@ IN COMPUTER SCIENCE.
 JULY 2026
 
 ### Declaration
-I, TAOHEED ABDULMANAN OLAOSEBIKAN, with matriculation number 22/10267, hereby declare that this project titled "DESIGN AND DEVELOPMENT OF A NIGERIAN PUBLIC ECONOMIC DATA AGGREGATION AND ANALYTICS PLATFORM WITH OPEN API ACCESS: A 2020–2026 CASE STUDY" is a record of my own original work. It was carried out under the supervision of Miss Ilori Deborah in the Department of Computer Science, College of Science and Information Science (COSIS), Caleb University, Lagos. To the best of my knowledge, it has not been submitted, in whole or in part, for the award of any degree or diploma in this or any other institution, and all sources of information used have been duly acknowledged.
+I, TAOHEED ABDULMANAN OLAOSEBIKAN, with matriculation number 22/10267, hereby declare that this project titled "DESIGN AND DEVELOPMENT OF A NIGERIAN PUBLIC ECONOMIC DATA AGGREGATION AND ANALYTICS PLATFORM WITH OPEN API ACCESS: A 2020–2026 CASE STUDY" is a record of my own original work. It was carried out under the supervision of the Project Supervisor in the Department of Computer Science, College of Science and Information Science (COSIS), Caleb University, Lagos. To the best of my knowledge, it has not been submitted, in whole or in part, for the award of any degree or diploma in this or any other institution, and all sources of information used have been duly acknowledged.
 
 _______________________________
 
@@ -47,13 +47,13 @@ This is to certify that this project titled "DESIGN AND DEVELOPMENT OF A NIGERIA
 
 _______________________________
 
-Miss Ilori Deborah, Project Supervisor
+Project Supervisor
 
 Signature and Date
 
 _______________________________
 
-Dr. Ayorinde Oduroye, Head of Department
+Head of Department
 
 Signature and Date
 
@@ -65,8 +65,8 @@ Signature and Date
 
 ### Dedication
 I dedicate this project first to Almighty Allah, for His blessing and grace over its
-completion and over every part of the process. I also dedicate it to my supervisor, Miss
-Ilori Deborah; to my Head of Department, Dr. Ayorinde Oduroye, for his calmness and advice; and to Dr.
+completion and over every part of the process. I also dedicate it to my supervisor,
+for her guidance; to my Head of Department, for his calmness and advice; and to Dr.
 Pappy Jae, for the time and correction he committed to guiding me. Finally, I dedicate this
 project to my father, Lamidi Taoheed Ayankojo, and my mother, Lamidi Wakilat Idowu; to my
 sisters, Taoheed Naheemat and Taoheed Zainab; and to my brothers, Taoheed Abdulrasheed, Lasisi
