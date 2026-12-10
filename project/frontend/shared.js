@@ -567,7 +567,7 @@ function drawSparkline(elId, series, color) {
    today's count with headroom and matches PostgREST's own default page cap
    (a higher value wouldn't return more without pagination anyway). */
 function npeCatalogue() {
-  return fetch(SHARED_SB + '/indicators?select=id,name,unit,source&limit=1000',
+  return fetch(SHARED_SB + '/indicators?select=id,name,unit,source,frequency&limit=1000',
       { headers: { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY } })
     .then(function (r) { return r.json(); })
     .then(function (rows) {

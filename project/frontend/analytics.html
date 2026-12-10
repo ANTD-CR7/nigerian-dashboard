@@ -346,7 +346,7 @@ async function renderProfile(id){
   const st=npeStats(series);
   if(!st){document.getElementById('prof-stats').innerHTML='';loadEl.textContent='No data for this indicator';return;}
   const F=v=>npeFormat(v,id,meta.unit);
-  const gap=npeMedianGapDays(st.pts),freq=npeFreq(gap);
+  const gap=npeMedianGapDays(st.pts),freq=meta.frequency||npeFreq(gap);
   function sc(delta){if(delta==null)return{t:'—',c:'flat'};var flat=Math.abs(delta)<1e-9,up=delta>0;return{t:(flat?'→ ':(up?'▲ ':'▼ '))+F(Math.abs(delta)),c:flat?'flat':(up?'up':'down')};}
   const pc=sc(st.prevChange);
   const yc=st.yoy?sc(st.yoy.value):{t:'—',c:'flat'};
@@ -462,7 +462,7 @@ async function renderDecomp(id){
   document.getElementById('dc-chart').style.display='none';
   let series; try{series=await sb(id);}catch(e){load.textContent='Could not load data';return;}
   const pts=series.filter(d=>d.value!=null&&isFinite(d.value));
-  const gap=npeMedianGapDays(pts), freq=npeFreq(gap), m=npeSeasonLen(freq);
+  const gap=npeMedianGapDays(pts), freq=meta.frequency||npeFreq(gap), m=npeSeasonLen(freq);
   const vals=pts.map(d=>d.value);
   const d=npeDecompose(vals, m);
   const strengthEl=document.getElementById('dc-strength');
