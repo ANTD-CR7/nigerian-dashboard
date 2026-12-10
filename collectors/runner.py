@@ -34,6 +34,7 @@ from .cbn_int_payments import CBNIntPaymentsConnector
 from .cbn_interbank import CBNInterbankRatesConnector
 from .cbn_macro_indicators import CBNMoneyAndCreditConnector, CBNMoneyMarketConnector
 from .cbn_monthly_avg_fx import CBNMonthlyAvgFXConnector
+from .cbn_mpc_communique import CBNMPCCommuniqueConnector
 from .cbn_nfem import CBNNFEMConnector
 from .cbn_nofr import CBNNOFRConnector
 from .cbn_nofri import CBNNOFRIConnector
@@ -56,6 +57,7 @@ DEFAULT_CONNECTORS = [
     CBNNominalGDPConnector(), CBNRealGDPConnector(), CBNInflationConnector(), CBNIntPaymentsConnector(),
     CBNMonthlyAvgFXConnector(), CBNReservesConnector(), CBNAssetsLiabilitiesConnector(), CBNFiveYearStatementConnector(),
     NBSCPIStateConnector(), DMOPublicDebtConnector(), BudgetOfficeConnector(),
+    CBNMPCCommuniqueConnector(),
     CBNConnector(), NBSConnector(),
     # Audit #92: FMDQNIBORConnector is intentionally NOT registered here --
     # FMDQ's own site requires a redistribution licence for NIBOR that this
