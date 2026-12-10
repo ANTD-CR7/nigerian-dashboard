@@ -21,10 +21,12 @@
 # connector's gdp_cp_ prefix).
 #
 # Date convention: the existing 7 ids use quarter-END dates (2024-03-31,
-# 2024-06-30, ...; annual years at YYYY-12-31), not quarter-start like
-# gdp_growth/the Nominal GDP connector. To correctly refresh (overwrite)
-# those rows rather than create parallel never-colliding duplicates,
-# this connector uses quarter-end dates throughout.
+# 2024-06-30, ...; annual years at YYYY-12-31). To correctly refresh
+# (overwrite) those rows rather than create parallel never-colliding
+# duplicates, this connector uses quarter-end dates throughout -- now the
+# one convention every gdp_* series uses (audit #84; gdp_growth and the
+# Nominal GDP connector's gdp_cp_* ids used to be the quarter-start
+# holdouts).
 #
 # Same annual/quarterly collision avoidance as cbn_nominal_gdp.py:
 # 1981-2009 has only Annual rows; 2010-2024 has both Annual and Q1-Q4
