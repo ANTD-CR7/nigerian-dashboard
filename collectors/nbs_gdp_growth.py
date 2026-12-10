@@ -30,11 +30,16 @@
 # NBS rebased GDP in 2025 (base year 2010 -> 2019), and the existing stale
 # gdp_growth rows already on-platform predate that rebasing (confirmed:
 # this feed's own Q4 2024 figure, 3.756%, differs from the stale row
-# already stored for 2024-10-01, 3.97% -- a real rebasing-driven revision,
-# not a bug). Silently overwriting pre-rebasing history with rebased
-# figures is a value correction, not a forward-fill, and needs its own
-# reviewed correction file per CLAUDE.md hard rule #2, not this collector.
-# fetch() therefore only ever yields quarters >= 2025 Q1.
+# already stored for that quarter, 3.97% -- a real rebasing-driven
+# revision, not a bug). Silently overwriting pre-rebasing history with
+# rebased figures is a value correction, not a forward-fill, and needs
+# its own reviewed correction file per CLAUDE.md hard rule #2, not this
+# collector. fetch() therefore only ever yields quarters >= 2025 Q1.
+#
+# Date convention: quarter-END (2025-03-31, not 2025-01-01) -- audit #84,
+# matching every other gdp_* series. gdp_growth's pre-2025 rows used
+# quarter-START; project/database/corrections/2026-12-10_gdp_date_convention.sql
+# rewrites those to match.
 #
 # Multiple files republish the same already-seen quarter (e.g. Q1 2025's
 # figure appears again, to the same value, in every later quarter's
@@ -58,7 +63,7 @@ from .base import Connector
 
 RESOURCES_URL = "https://microdata.nigerianstat.gov.ng/index.php/api/catalog/resources/NGA-NBS-GDP"
 SHEET_NAME = "real gdp growth rate %"
-_QUARTER_START_MONTH = {"Q1": "01", "Q2": "04", "Q3": "07", "Q4": "10"}
+_QUARTER_END = {"Q1": "03-31", "Q2": "06-30", "Q3": "09-30", "Q4": "12-31"}
 
 
 def _get(url: str, timeout: float = 60.0) -> bytes:
@@ -147,7 +152,7 @@ def _parse_real_growth_rows(xlsx_bytes: bytes):
         if col == 0 or label is None:
             continue
         label = str(label).strip()
-        if label not in _QUARTER_START_MONTH:
+        if label not in _QUARTER_END:
             continue
         year = col_year.get(col)
         if year is None or col >= len(headline):
@@ -186,7 +191,7 @@ class NBSGDPGrowthConnector(Connector):
                 satisfied.add((year, label))
                 yield {
                     "indicator_id": "gdp_growth",
-                    "obs_date": f"{year}-{_QUARTER_START_MONTH[label]}-01",
+                    "obs_date": f"{year}-{_QUARTER_END[label]}",
                     "value": value,
                     "source": self.source_label,
                 }

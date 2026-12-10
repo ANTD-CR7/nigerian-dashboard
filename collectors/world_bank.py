@@ -73,9 +73,13 @@ class WorldBankConnector(Connector):
                     "source": self.source_label,
                 }
                 if code == "NY.GDP.MKTP.CD":
+                    # gdp_usd uses annual Dec-31 dates (audit #84), matching
+                    # every other gdp_* series on the platform -- unlike
+                    # wb_gdp_usd just above, which keeps World Bank's own
+                    # Jan-1 convention shared with its 6 sibling wb_ ids.
                     yield {
                         "indicator_id": "gdp_usd",
-                        "obs_date": obs_date,
+                        "obs_date": f"{row['date']}-12-31",
                         "value": row["value"] / 1e9,
                         "source": self.source_label,
                     }

@@ -3534,7 +3534,9 @@ def test_world_bank_connector_end_year_defaults_to_today_not_2026(monkeypatch):
 def test_world_bank_connector_also_feeds_legacy_gdp_usd_id(monkeypatch):
     """Regression for #83: nothing collected gdp_usd going forward even
     though it's the same World Bank NY.GDP.MKTP.CD series (just scaled to
-    USD Billions) the existing wb_gdp_usd id already fetches."""
+    USD Billions) the existing wb_gdp_usd id already fetches. gdp_usd uses
+    annual Dec-31 (audit #84, matching every other gdp_* series), while
+    wb_gdp_usd keeps World Bank's own Jan-1 convention."""
     def fake_get(self, url):
         if "NY.GDP.MKTP.CD" in url:
             return [{}, [{"date": "2025", "value": 290794361542.112}]]
@@ -3544,9 +3546,10 @@ def test_world_bank_connector_also_feeds_legacy_gdp_usd_id(monkeypatch):
     gdp_usd_rows = [r for r in rows if r["indicator_id"] == "gdp_usd"]
     wb_gdp_usd_rows = [r for r in rows if r["indicator_id"] == "wb_gdp_usd"]
     assert len(gdp_usd_rows) == 1
-    assert gdp_usd_rows[0]["obs_date"] == "2025-01-01"
+    assert gdp_usd_rows[0]["obs_date"] == "2025-12-31"
     assert gdp_usd_rows[0]["value"] == pytest.approx(290.794361542112)
     assert len(wb_gdp_usd_rows) == 1
+    assert wb_gdp_usd_rows[0]["obs_date"] == "2025-01-01"
     assert wb_gdp_usd_rows[0]["value"] == pytest.approx(290794361542.112)
 
 
@@ -3627,7 +3630,7 @@ def test_nbs_gdp_growth_connector_stops_once_min_year_is_covered(monkeypatch):
     monkeypatch.setattr(gg, "_get", fake_get)
     rows = list(gg.NBSGDPGrowthConnector().fetch(min_year=2025))
     by_date = {r["obs_date"]: r["value"] for r in rows}
-    assert by_date == {"2025-01-01": pytest.approx(3.13), "2025-04-01": pytest.approx(4.23)}
+    assert by_date == {"2025-03-31": pytest.approx(3.13), "2025-06-30": pytest.approx(4.23)}
 
 
 def test_nbs_gdp_growth_connector_extracts_xlsx_from_zip(monkeypatch):
