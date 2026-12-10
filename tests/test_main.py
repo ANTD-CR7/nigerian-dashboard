@@ -2067,6 +2067,238 @@ def test_budget_office_connector_skips_unparseable_document_without_aborting(mon
     assert "skipped 1 of 2" in capsys.readouterr().out
 
 
+# ── CBN MPC communique connector (audit #82) ──
+# Decision-clause text below is copied verbatim from the actual, live
+# communique PDFs confirmed on cbn.gov.ng (Nov 2026 No.165/308th meeting,
+# Feb 2024 No.150/293rd meeting, Jul 2022 No.143) -- not invented text.
+
+_MPC_165_TEXT = """MONETARY POLICY COMMUNIQUE NO.165
+Central Bank of Nigeria
+Date: Tuesday, 24th November 2026
+Ref: CBN/MPC/COM/165/308
+MONETARY POLICY RATE RETAINED AT 23.00 PER CENT
+Decisions of the MPC
+The Committee decided as follows:
+1. Retain the Monetary Policy Rate at 23.0 per cent.
+2. Retain the Standing Facilities Corridor at +50/-300 basis points around the MPR."""
+
+_MPC_150_TEXT = """MONETARY POLICY COMMUNIQUE NO.150
+Central Bank of Nigeria
+Date: Tuesday, 27 February 2024
+Ref: CBN/MPC/COM/150/293
+MONETARY POLICY RATE INCREASED BY 400 BASIS POINTS TO 22.75 PERCENT.
+Decisions of the MPC
+The Committee decided to further tighten monetary policy as follows:
+1. Raise the MPR by 400 basis points to 22.75 from 18.75 per cent.
+2. Adjust the asymmetric corridor around the MPR to +100/-700 from +100/-300 basis points."""
+
+_MPC_143_TEXT = """CENTRAL BANK OF NIGERIA COMMUNIQUE NO. 143 OF THE MONETARY POLICY
+COMMITTEE MEETING HELD ON MONDAY 18th AND TUESDAY 19th July 2022
+The Committee thus voted unanimously to raise the Monetary Policy Rate
+(MPR). One member voted to increase the MPR by 150 basis points, six members
+by 100 basis points, one member by 75 basis points and three members by 50
+basis points. Consequently, the Committee resolved to increase the MPR by 100
+basis points from 13.0 per cent to 14.0 per cent.
+In summary, the MPC voted to:
+I. Increase the MPR from 13.0 to 14.0 per cent;
+II. Retain the asymmetric corridor at +100/-700 basis points around the MPR;"""
+
+
+def test_mpc_extract_mpr_value_retain_phrasing():
+    from collectors.cbn_mpc_communique import _extract_mpr_value
+    assert _extract_mpr_value(_MPC_165_TEXT) == 23.0
+
+
+def test_mpc_extract_mpr_value_handles_to_x_from_y_trap():
+    """'Raise the MPR by 400 basis points to 22.75 from 18.75 per cent' --
+    the number directly before 'per cent' is 18.75, the OLD rate. Naively
+    grabbing it would silently store the superseded rate as the decision."""
+    from collectors.cbn_mpc_communique import _extract_mpr_value
+    assert _extract_mpr_value(_MPC_150_TEXT) == 22.75
+
+
+def test_mpc_extract_mpr_value_older_prose_format():
+    from collectors.cbn_mpc_communique import _extract_mpr_value
+    assert _extract_mpr_value(_MPC_143_TEXT) == 14.0
+
+
+def test_mpc_extract_mpr_value_none_when_no_decision_found():
+    from collectors.cbn_mpc_communique import _extract_mpr_value
+    assert _extract_mpr_value("No decision text here at all.") is None
+
+
+_MPC_142_TEXT = """Central Bank of Nigeria Communique No. 142
+Date: Tuesday, 24th May 2022
+Having carefully reviewed the developments of the last two months and the
+outlook for both the domestic and global economies, as well as the benefits
+and downsides of each policy option, the Committee decided to raise the
+Monetary Policy Rate (MPR) to rein in the current rise in inflation as Members
+were of the view that the continued uptrend would adversely affect growth.
+The Bank further reaffirmed its commitment to continue to provide support to
+priority sectors as the need arises to support growth until the current upward
+pressure in price development abates.
+The Committee thus decided by unanimous vote to raise the Monetary Policy
+Rate (MPR). Six (6) members voted to raise the MPR by 150 basis points, four (4)
+members by 100 basis points, and One (1) member by 50 basis points.
+In summary, the MPC voted to:
+I. Raise the MPR to 13.0 per cent;
+II. Retain the asymmetric corridor of +100/-700 basis points around the MPR;
+III. Retain the CRR at 27.5 per cent; and
+IV. Retain the Liquidity Ratio at 30 per cent."""
+
+
+def test_mpc_extract_mpr_value_reaches_itemized_clause_past_intro_sentence():
+    """Found live on No.142 (24 May 2022): the body opens with an intro
+    sentence ("...decided to raise the Monetary Policy Rate (MPR) to rein
+    in...") with no number in it at all, and the real decision only shows
+    up ~250 chars later in the itemized list ("I. Raise the MPR to 13.0 per
+    cent"). A too-short tail window cut off right before "per cent" and
+    (since the match span swallows that text) finditer never got a second
+    look at the itemized clause either, so the whole document was skipped
+    as unparseable rather than silently guessing."""
+    from collectors.cbn_mpc_communique import _extract_mpr_value
+    assert _extract_mpr_value(_MPC_142_TEXT) == 13.0
+
+
+def test_mpc_extract_mpr_value_reset_phrasing():
+    """Found by running the connector live, not anticipated up front:
+    No.164 (307th meeting, Sep 2026) used "Reset the Monetary Policy Rate
+    at 23 per cent" for a one-off operational corridor recalibration."""
+    from collectors.cbn_mpc_communique import _extract_mpr_value
+    text = (
+        "MONETARY POLICY COMMITTEE RESETS THE MONETARY POLICY RATE AT 23.00 PER CENT\n"
+        "AND RECALIBRATES THE CORRIDOR\n"
+        "Decisions of the MPC\n"
+        "The Committee decided as follows:\n"
+        "1. Reset the Monetary Policy Rate at 23 per cent.\n"
+        "2. Recalibrate the Standing Facilities Corridor to +50/-300 basis points around the MPR."
+    )
+    assert _extract_mpr_value(text) == 23.0
+
+
+def test_mpc_meeting_date_day_then_month_order():
+    from collectors.cbn_mpc_communique import _meeting_date
+    assert _meeting_date(
+        "Communique No. 139 of the 282nd Meeting held on Monday 22nd and Tuesday 23nd November 2021"
+    ) == date(2021, 11, 23)
+
+
+def test_mpc_meeting_date_month_then_day_order():
+    from collectors.cbn_mpc_communique import _meeting_date
+    assert _meeting_date(
+        "Communique No.139 of Monetary Policy Committee Meeting of November 22nd-23rd, 2021"
+    ) == date(2021, 11, 23)
+
+
+def test_mpc_meeting_date_single_day_meeting():
+    from collectors.cbn_mpc_communique import _meeting_date
+    assert _meeting_date(
+        "Communique No.152 Of The Monetary Policy Committee Meeting Held Monday 21st May 2024."
+    ) == date(2024, 5, 21)
+
+
+def test_mpc_connector_skips_a_non_communique_entry_and_a_bad_pdf(monkeypatch, capsys):
+    """A 'Personal Statements of Members' index entry (no decision text at
+    all) must be filtered out by title before ever fetching its PDF, and a
+    PDF that fails to download/parse must not abort the run -- consistent
+    with every other PDF-based connector in this project."""
+    from collectors import cbn_mpc_communique as mpc
+
+    index = [
+        {"title": "Personal Statements of Members for the 308th Meeting of the Monetary Policy Committee (MPC)",
+         "link": "/Out/2026/CCD/statements.pdf"},
+        {"title": "Central Bank of Nigeria Communique No.165 of the 308th Meeting of Monetary Policy Committee held on Tuesday, 24th November 2026",
+         "link": "/Out/2026/CCD/bad.pdf"},
+        {"title": "Central Bank of Nigeria Communique No.150 of the 293rd Meeting of Monetary Policy Committee held on Tuesday, 27th February 2024",
+         "link": "/Out/2024/CCD/good.pdf"},
+    ]
+    monkeypatch.setattr(mpc, "_get_json", lambda url: index)
+
+    def fake_get_pdf_text(url):
+        if "bad" in url:
+            raise ConnectionError("simulated failure")
+        if "good" in url:
+            return _MPC_150_TEXT
+        raise AssertionError("the Personal Statements entry must never be fetched")
+
+    monkeypatch.setattr(mpc, "_get_pdf_text", fake_get_pdf_text)
+
+    rows = list(mpc.CBNMPCCommuniqueConnector().fetch(start_year=2020))
+    assert len(rows) == 1
+    assert rows[0] == {"indicator_id": "mpr", "obs_date": "2024-02-27", "value": 22.75, "source": "CBN"}
+    assert "skipped 1 of 2" in capsys.readouterr().out
+
+
+def test_mpc_connector_prefers_clean_communique_over_personal_statements_bundle(monkeypatch, capsys):
+    """Confirmed live on No.144 (27 Sep 2022): once the clean 'GOVERNORS
+    FINAL COMMUNIQUE' entry has already yielded a value for a date, the
+    much longer 'and Personal Statement' bundle for that same meeting must
+    never even be fetched -- it's full of individual members' own
+    dissenting proposed rates and would otherwise just burn time hitting
+    this project's confirmed-slow PDF server for a document whose value
+    (if parsed at all) is always either redundant or disagreeing noise.
+    The bundle entry is listed FIRST in the index here specifically to
+    prove the clean-first ordering doesn't depend on index order."""
+    from collectors import cbn_mpc_communique as mpc
+
+    index = [
+        {"title": "Communique No.144 of the Monetary Policy Committee held on Tuesday 27th September 2022 "
+                  "and Personal Statement of Members",
+         "link": "/Out/2022/CCD/bundle.pdf"},
+        {"title": "Governors Final Communique No.144 of the Monetary Policy Committee held on "
+                  "Tuesday 27th September 2022",
+         "link": "/Out/2022/CCD/clean.pdf"},
+    ]
+    monkeypatch.setattr(mpc, "_get_json", lambda url: index)
+
+    def fake_get_pdf_text(url):
+        if "clean" in url:
+            return "The Committee decided to raise the Monetary Policy Rate to 15.5 per cent."
+        raise AssertionError("the bundle must never be fetched once the clean entry has a value")
+
+    monkeypatch.setattr(mpc, "_get_pdf_text", fake_get_pdf_text)
+
+    rows = list(mpc.CBNMPCCommuniqueConnector().fetch(start_year=2020))
+    assert rows == [{"indicator_id": "mpr", "obs_date": "2022-09-27", "value": 15.5, "source": "CBN"}]
+    assert capsys.readouterr().out == ""
+
+
+def test_mpc_connector_falls_back_to_personal_statements_bundle_when_no_clean_entry_exists(monkeypatch):
+    """Two real meetings in this range (2020-05-28, 2021-03-23) have no
+    separate clean entry at all -- the 'with Personal Statements of
+    Members' bundle is the only source for those, so it must still be
+    tried, not unconditionally skipped by title."""
+    from collectors import cbn_mpc_communique as mpc
+
+    index = [
+        {"title": "Central Bank of Nigeria Communique No 130 of the 273rd Monetary Policy Committee Meeting "
+                  "held on May 28, 2020, with Personal Statements of Members",
+         "link": "/Out/2020/MPD/bundle_only.pdf"},
+    ]
+    monkeypatch.setattr(mpc, "_get_json", lambda url: index)
+    monkeypatch.setattr(
+        mpc, "_get_pdf_text",
+        lambda url: "The Committee decided to retain the Monetary Policy Rate at 12.5 per cent.",
+    )
+
+    rows = list(mpc.CBNMPCCommuniqueConnector().fetch(start_year=2020))
+    assert rows == [{"indicator_id": "mpr", "obs_date": "2020-05-28", "value": 12.5, "source": "CBN"}]
+
+
+def test_mpc_connector_filters_out_meetings_before_start_year(monkeypatch):
+    from collectors import cbn_mpc_communique as mpc
+
+    index = [
+        {"title": "Central Bank of Nigeria Communique No. 128 of the 271st Monetary Policy Committee "
+                  "Meeting held on Thursday 23rd and Friday 24th January, 2020",
+         "link": "/Out/2020/old.pdf"},
+    ]
+    monkeypatch.setattr(mpc, "_get_json", lambda url: index)
+
+    assert list(mpc._iter_communique_entries(start_year=2021)) == []
+    assert list(mpc._iter_communique_entries(start_year=2020)) != []
+
+
 def test_collector_runner_writes_demo_safe_snapshot(tmp_path):
     from collectors import runner
     from collectors.base import Connector
