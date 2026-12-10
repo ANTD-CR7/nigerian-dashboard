@@ -21,6 +21,14 @@ BASE = "https://api.worldbank.org/v2/country/NGA/indicator/{code}?format=json&pe
 # World Bank code -> (npedata indicator_id, human name)
 INDICATORS = {
     "NY.GDP.MKTP.CD": ("wb_gdp_usd", "GDP (current US$)"),
+    # NY.GDP.MKTP.CD is also the platform's pre-existing "gdp_usd" curated
+    # id (confirmed live: gdp_usd's stale 2024 value of 252.26 equals this
+    # same World Bank series' 252,261,880,140.271 / 1e9 exactly) -- audit
+    # #83 found nothing was collecting it going forward. Rather than
+    # duplicate the whole indicator under a second World Bank code, this
+    # one raw value is also re-yielded as "gdp_usd" (scaled to the USD
+    # Billions unit indicators_config already declares for it) in fetch()
+    # below, keeping both ids current from the one real fetch.
     "NY.GDP.MKTP.KD.ZG": ("wb_gdp_growth", "GDP growth (annual %)"),
     "FP.CPI.TOTL.ZG": ("wb_inflation", "Inflation, consumer prices (annual %)"),
     "SL.UEM.TOTL.ZS": ("wb_unemployment", "Unemployment (% of labour force)"),
@@ -57,9 +65,21 @@ class WorldBankConnector(Connector):
             for row in series or []:
                 if row.get("value") is None:
                     continue
+                obs_date = f"{row['date']}-01-01"  # annual -> Jan 1
                 yield {
                     "indicator_id": iid,
-                    "obs_date": f"{row['date']}-01-01",  # annual -> Jan 1
+                    "obs_date": obs_date,
                     "value": row["value"],
                     "source": self.source_label,
                 }
+                if code == "NY.GDP.MKTP.CD":
+                    # gdp_usd uses annual Dec-31 dates (audit #84), matching
+                    # every other gdp_* series on the platform -- unlike
+                    # wb_gdp_usd just above, which keeps World Bank's own
+                    # Jan-1 convention shared with its 6 sibling wb_ ids.
+                    yield {
+                        "indicator_id": "gdp_usd",
+                        "obs_date": f"{row['date']}-12-31",
+                        "value": row["value"] / 1e9,
+                        "source": self.source_label,
+                    }

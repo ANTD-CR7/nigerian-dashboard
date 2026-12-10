@@ -46,6 +46,7 @@ from .cbn_reserves import CBNReservesConnector
 from .cbn_securities import CBNFGNBondConnector, CBNNTBConnector
 from .dmo_public_debt import DMOPublicDebtConnector
 from .nbs_cpi_state import NBSCPIStateConnector
+from .nbs_gdp_growth import NBSGDPGrowthConnector
 from .sources_scaffold import CBNConnector, NBSConnector
 from .world_bank import WorldBankConnector
 
@@ -56,7 +57,7 @@ DEFAULT_CONNECTORS = [
     CBNExchangeRatesConnector(), CBNNFEMConnector(), CBNFinancialDataConnector(), CBNOMOConnector(),
     CBNNominalGDPConnector(), CBNRealGDPConnector(), CBNInflationConnector(), CBNIntPaymentsConnector(),
     CBNMonthlyAvgFXConnector(), CBNReservesConnector(), CBNAssetsLiabilitiesConnector(), CBNFiveYearStatementConnector(),
-    NBSCPIStateConnector(), DMOPublicDebtConnector(), BudgetOfficeConnector(),
+    NBSCPIStateConnector(), DMOPublicDebtConnector(), BudgetOfficeConnector(), NBSGDPGrowthConnector(),
     CBNMPCCommuniqueConnector(),
     CBNConnector(), NBSConnector(),
     # Audit #92: FMDQNIBORConnector is intentionally NOT registered here --
