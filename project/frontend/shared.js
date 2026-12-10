@@ -671,6 +671,15 @@ function npeCategory(id) {
   return 'Other';
 }
 
+/* === NPE_TESTABLE_PURE_START ===
+   Everything down to the matching end sentinel below is pure (no DOM/
+   window/document access) by design, specifically so tests/js/shared.
+   test.cjs can slice it out and run it under plain Node with no browser/
+   jsdom -- this is exactly the display/stats logic audits #79/#96/#97/
+   #99/#111/#112/#135 found silently drifting or wrong with no test ever
+   catching it (#110). Keep this block DOM-free if you touch it, or the
+   test loader will need a DOM shim. */
+
 /* Many CBN balance-sheet series are stored in scaled Naira (thousands or
    millions). The DB's `indicators.unit` metadata mislabels ~29 of them as
    plain "Naira"/"NGN" with no scale (audit #79) -- so they rendered 1000x
@@ -799,6 +808,8 @@ function npeStats(series) {
     trendLine: xs.map(function (x) { return slope * x + intercept; })
   };
 }
+
+/* === NPE_TESTABLE_PURE_END === */
 
 /* ─── Forecasting: additive Holt-Winters with an approximate 95% band ───
    A faithful JS port of forecasting.py so the dashboard forecasts client-side
