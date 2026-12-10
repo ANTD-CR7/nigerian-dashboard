@@ -2522,6 +2522,22 @@ def test_collector_runner_upsert_skips_rows_whose_value_is_unchanged(monkeypatch
     assert written_dates == {"2025-02-01", "2025-03-01"}
 
 
+def test_value_changed_ignores_float_noise_past_the_column_precision():
+    """Regression for #108: a value round-tripping through a connector's
+    own parsing (an xlsx cell, a computed float) typically isn't the exact
+    same binary float as the already-rounded value PostgREST returns --
+    confirmed live, this was still writing fresh, functionally identical
+    vintage rows for ~98% of "changed" writes even after the #29/#122
+    incremental-write guard landed, because the old comparison was a raw
+    `!=` with no awareness of the value column's NUMERIC(20,4) precision."""
+    from collectors.runner import _value_changed
+
+    assert _value_changed(143.0053, 143.00529999999998) is False  # same at 4dp
+    assert _value_changed(143.0053, 143.0057) is True  # a real revision
+    assert _value_changed(None, 143.0053) is True  # genuinely new row
+    assert _value_changed("13.3190", 13.3192) is True  # real small revision, as strings too
+
+
 def test_collector_runner_fetch_existing_values_paginates_past_1000_rows(monkeypatch):
     """PostgREST caps a single select at 1,000 rows by default. A connector
     with a longer history than that (e.g. the exchange-rate feed's ~5,000

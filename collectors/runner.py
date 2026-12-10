@@ -208,6 +208,28 @@ def _fetch_existing_values(client, indicator_ids) -> dict:
     return existing
 
 
+def _value_changed(existing_value, new_value) -> bool:
+    """True if new_value actually differs from what's already stored, at
+    the `value` column's own precision (NUMERIC(20,4)).
+
+    Audit #108: the #29/#122 incremental-write guard this feeds compared
+    raw Python floats. A value round-tripping through a connector's own
+    parsing (an xlsx cell, a computed float, ...) typically isn't the
+    exact same float as the already-rounded value PostgREST returns --
+    143.0053 vs 143.00529999999998, say -- so the old `!=` comparison
+    called that "changed" and wrote a fresh, functionally identical
+    vintage row. Confirmed live: ~98% of "changed" rows even after #122
+    landed were this, not a real revision -- the actual reason
+    observation_vintages hit 2M+ rows (441MB total DB, against Supabase's
+    500MB free-tier cap) for data that overwhelmingly never changes."""
+    if existing_value is None:
+        return True
+    try:
+        return round(float(existing_value), 4) != round(float(new_value), 4)
+    except (TypeError, ValueError):
+        return existing_value != new_value
+
+
 def _upsert(rows) -> int:
     """Upsert observations into Supabase. Guarded twice: requires the explicit
     flag AND credentials; otherwise it is a no-op.
@@ -257,7 +279,7 @@ def _upsert(rows) -> int:
     if not rows:
         return 0
     existing = _fetch_existing_values(client, {r["indicator_id"] for r in rows})
-    changed = [r for r in rows if existing.get((r["indicator_id"], r["obs_date"])) != r["value"]]
+    changed = [r for r in rows if _value_changed(existing.get((r["indicator_id"], r["obs_date"])), r["value"])]
     # Chunked at 500 (matches project/database/seed/load_seed.py's
     # already-proven-safe batch size) so a large connector (e.g. a daily
     # series with thousands of rows) doesn't send one oversized request.
