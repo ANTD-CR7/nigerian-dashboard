@@ -25,7 +25,7 @@
 <meta name="twitter:description" content="What NPEDATA collects (nothing directly from you), what third parties see as a side effect of loading the page, and how to reach the maintainer.">
 <meta name="twitter:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
 <title>Privacy — NPEDATA</title>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=IBM+Plex+Mono:wght@300;400;500&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -66,22 +66,16 @@
 
   <div class="chart-card reveal">
     <div class="chart-card-title">Third parties this page talks to</div>
-    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;margin-bottom:10px;">Loading any page on this site makes your browser fetch resources from these services directly, each of which sees your IP address and browser details as an ordinary side effect of serving that request (this is how the web works for any site using a CDN, web fonts, or a hosted database/API — it isn't specific to NPEDATA):</p>
+    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;margin-bottom:10px;">Loading any page on this site makes your browser fetch resources from these services directly, each of which sees your IP address and browser details as an ordinary side effect of serving that request (this is how the web works for any site using a CDN or a hosted database/API — it isn't specific to NPEDATA). The site's typefaces (Playfair Display, IBM Plex Mono, Sora) are self-hosted from this same site, not loaded from Google Fonts, so viewing a page sends nothing to Google:</p>
     <table class="data-table" style="margin:0;">
       <thead><tr><th>Service</th><th>What it's used for</th><th>What it can see</th></tr></thead>
       <tbody>
-        <tr><td>Google Fonts (fonts.googleapis.com)</td><td>The site's typefaces</td><td>Your IP address and browser, per Google's own privacy policy</td></tr>
         <tr><td>cdn.jsdelivr.net</td><td>Chart.js and its plugins (the charting library)</td><td>Your IP address and browser</td></tr>
         <tr><td>Supabase (the project database)</td><td>All the economic data shown on every page</td><td>Your IP address, since the dashboard queries it directly from your browser</td></tr>
         <tr><td>Render (the Open API)</td><td>Serves <code>npedata-api.onrender.com</code> for anyone calling the API</td><td>Your IP address, if you use the API directly</td></tr>
         <tr><td>Anthropic (Claude API)</td><td>Only if you use the "ask the data" assistant</td><td>Your question and the data context sent with it, per Anthropic's own privacy policy</td></tr>
       </tbody>
     </table>
-  </div>
-
-  <div class="chart-card reveal">
-    <div class="chart-card-title">Why fonts aren't self-hosted (yet)</div>
-    <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;">Loading fonts from Google's own servers is extremely common, but it does mean Google sees a request from your browser that it otherwise wouldn't. Self-hosting the font files instead would remove that one external request; it just hasn't been done yet. Tracked as an open item.</p>
   </div>
 
   <div class="chart-card reveal">
