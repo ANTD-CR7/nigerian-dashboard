@@ -25,8 +25,15 @@
 <meta name="twitter:description" content="Nigerian public economic data with open API access.">
 <meta name="twitter:image" content="https://antd-cr7.github.io/nigerian-dashboard/og-image.png">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js" integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0" crossorigin="anonymous"></script>
+<script src="npe-units.js"></script>
 <style>
-  /* Self-contained on purpose: an embed must not depend on the site's CSS/JS. */
+  /* Self-contained on purpose: an embed must not depend on the site's CSS, or
+     on shared.js (whose clickjacking defense would break out of the very
+     iframe embed.html exists to be loaded into). npe-units.js is the one
+     exception (audit #111/#112/#135): pure formatting functions, no DOM
+     access, same origin as this file -- sharing it instead of a
+     hand-maintained duplicate is strictly safer, not a dependency on "the
+     site's JS" in the sense this comment originally meant. */
   * { margin:0; padding:0; box-sizing:border-box; }
   html,body { height:100%; overflow:hidden; }
   body {
@@ -67,32 +74,10 @@
   var id=(q.get('indicator')||'exchange_rate').replace(/[^a-zA-Z0-9_]/g,'');
   var months=parseInt(q.get('months')||'0',10);
 
-  /* Minimal copy of the site's unit logic (kept in sync with shared.js npeFormat). */
-  function abbrev(v){var a=Math.abs(v);
-    if(a>=1e12)return (v/1e12).toFixed(2)+'T'; if(a>=1e9)return (v/1e9).toFixed(2)+'B';
-    if(a>=1e6)return (v/1e6).toFixed(2)+'M'; if(a>=1e3)return (v/1e3).toFixed(1)+'K';
-    return String(Math.round(v*100)/100);}
-  // Kept in sync with shared.js npeScale/npeUnitMul/npeFormat (#79/#111/#135).
-  var EMBED_NAIRA_THOUSANDS={cbn_bankers_deposits:1,cbn_capital_subscribed:1,cbn_convertible_currencies:1,cbn_currency_issued:1,cbn_debt_service_payments:1,cbn_fed_govt_securities:1,cbn_fixed_assets:1,cbn_general_reserves:1,cbn_gold:1,cbn_govt_deposits:1,cbn_imf_gold_tranche:1,cbn_instruments_outstanding:1,cbn_int_payments_total:1,cbn_letters_of_credit:1,cbn_other_assets:1,cbn_other_deposits:1,cbn_other_liabilities:1,cbn_other_reserves:1,cbn_other_securities:1,cbn_rediscount_advances:1,cbn_sdr_holdings:1,cbn_total_assets:1,cbn_total_capitalization:1,cbn_total_deposits:1,cbn_total_direct_remittances:1,cbn_total_external_reserve:1,cbn_total_liabilities:1};
-  function scaleMul(id){
-    if(/^cbn_annual/.test(id))return 1e6;
-    if(EMBED_NAIRA_THOUSANDS[id])return 1e3;
-    if(id==='currency_circulation_full'||id==='currency_circulation')return 1e6;
-    return 0;}
-  function unitMul(u){if(/thousand/i.test(u))return 1e3;if(/million/i.test(u))return 1e6;if(/billion/i.test(u))return 1e9;return 1;}
-  function fmtVal(v,unit){
-    if(v==null||!isFinite(v))return '—'; unit=unit||'';
-    if(/percent|%/i.test(unit))return v.toFixed(2)+'%';
-    if(/naira per|ngn per|per (usd|gbp|eur|cny|chf|zar|aed|sar|sdr|cfa|waua)/i.test(unit))return '₦'+v.toLocaleString('en-US',{maximumFractionDigits:2});
-    if(/usd per barrel/i.test(unit))return '$'+v.toFixed(2);
-    if(/barrel/i.test(unit))return abbrev(v);
-    if(/usd billion/i.test(unit))return '$'+v.toFixed(2)+'B';
-    if(/^usd$/i.test(unit))return '$'+abbrev(v);
-    if(/count/i.test(unit))return Math.round(v).toLocaleString('en-US');
-    if(/index/i.test(unit))return v.toFixed(2);
-    var m=scaleMul(id);
-    if(m||/naira|ngn/i.test(unit)){var mul=m||unitMul(unit),s=v*mul;if(mul===1&&Math.abs(s)<1e6)return '₦'+s.toLocaleString('en-US',{maximumFractionDigits:2});return '₦'+abbrev(s);}
-    return abbrev(v);}
+  // npeFormat/npeScale/npeUnitMul/npeAbbrev come from npe-units.js, loaded
+  // in <head> above (audit #111/#112/#135 -- this used to be a hand-
+  // maintained duplicate of shared.js's copy of the same logic).
+  function fmtVal(v,unit){ return npeFormat(v, id, unit); }
   function fmtDate(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
   function fail(m){document.getElementById('e-msg').textContent=m;}
 

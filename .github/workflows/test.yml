@@ -40,12 +40,26 @@ jobs:
           pip install ruff
           ruff check .
 
+  # Audit #110: shared.js's display/stats logic (unit scaling, trend,
+  # year-over-year) had zero automated coverage -- every bug in audits
+  # #79/#96/#97/#99 was only ever found by hand. node's built-in test
+  # runner needs no extra dependency.
+  js-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Run shared.js tests
+        run: node --test tests/js/shared.test.cjs
+
   # Moved here from the old deploy.yml (audit #77/#93): a separate workflow
   # file can't `needs:` a job in this one -- GitHub Pages deploy used to run
   # unconditionally on every push to main, publishing a broken commit to
   # production before (or even if) the test/lint jobs above ever failed.
   deploy:
-    needs: [pytest, lint]
+    needs: [pytest, lint, js-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
