@@ -4,7 +4,9 @@
    Premium dark design system
 ═══════════════════════════════════════════════════════════════ */
 
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=IBM+Plex+Mono:wght@300;400;500&family=Sora:wght@300;400;500;600&display=swap');
+/* Typefaces are self-hosted via fonts.css (audit #105), linked separately
+   in each page's <head> rather than @import'd here, so the browser can
+   fetch them in parallel with this stylesheet instead of after it. */
 
 /* ─── CSS Variables ─── */
 :root {
