@@ -321,7 +321,7 @@ async function load(){
   });
  }catch(err){showLoadError(err);}
 }
-load();
+document.addEventListener('DOMContentLoaded', function () { load(); });
 
 /* ─── Analyze Any Indicator — universal per-indicator profile ─── */
 let profChart=null, CAT=[], CATMAP={};

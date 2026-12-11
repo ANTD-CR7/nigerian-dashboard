@@ -159,12 +159,14 @@ async function freshness(){
     attachSortableTable(document.getElementById('fresh-table'));
   }catch(err){showLoadError(err);}
 }
-checkSupabase();
-checkApi();
-checkMirror('https://antd-cr7.github.io/nigerian-dashboard/','dot-ghpages','detail-ghpages','antd-cr7.github.io/nigerian-dashboard',false);
-checkMirror('https://npedata.pages.dev/','dot-cfpages','detail-cfpages','npedata.pages.dev',true);
-checkMirror('https://boisterous-unicorn-f91b6b.netlify.app/','dot-netlify','detail-netlify','boisterous-unicorn-f91b6b.netlify.app',true);
-freshness();
+document.addEventListener('DOMContentLoaded', function () {
+  checkSupabase();
+  checkApi();
+  checkMirror('https://antd-cr7.github.io/nigerian-dashboard/','dot-ghpages','detail-ghpages','antd-cr7.github.io/nigerian-dashboard',false);
+  checkMirror('https://npedata.pages.dev/','dot-cfpages','detail-cfpages','npedata.pages.dev',true);
+  checkMirror('https://boisterous-unicorn-f91b6b.netlify.app/','dot-netlify','detail-netlify','boisterous-unicorn-f91b6b.netlify.app',true);
+  freshness();
+});
 </script>
 <script src="npe-units.js"></script>
 <script src="shared.js"></script>
