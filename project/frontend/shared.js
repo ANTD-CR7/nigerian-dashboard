@@ -743,6 +743,44 @@ function npeStats(series) {
   };
 }
 
+/* ─── Freshness (data-status page) ───
+   A grace period in days per frequency, beyond the series' own natural
+   cadence, before a missing update counts as genuinely stale rather than
+   "collector just hasn't run since the period rolled over yet". Daily gets 2
+   days (handles a weekend/holiday gap); weekly 9; monthly 45 (CBN/NBS
+   publication lag is real, not just collector delay); quarterly 120 (NBS GDP
+   -- confirmed live this session that gdp_growth's own latest observation
+   sat at 2024-12-31 for an unknown stretch, exactly the silent-staleness case
+   this exists to catch); annual 400. "policy decision" series (MPR, NTB
+   rates, etc.) update only when the MPC meets, not on a calendar -- there is
+   no meaningful staleness threshold for them, so they return null (never
+   flagged stale) rather than a guessed number. An unrecognized frequency also
+   returns null -- never guess, matching this project's data-correction rule
+   for prose, applied here to a threshold instead of a value. */
+function npeExpectedLagDays(frequency) {
+  var byFrequency = { daily: 2, weekly: 9, monthly: 45, quarterly: 120, annual: 400 };
+  return Object.prototype.hasOwnProperty.call(byFrequency, frequency) ? byFrequency[frequency] : null;
+}
+
+/* Returns {status: 'fresh'|'stale'|'unknown', daysSinceLatest}. 'unknown'
+   covers both a missing latest date and a frequency npeExpectedLagDays()
+   has no threshold for (policy-decision/unrecognized) -- status.html must
+   render that distinctly from 'fresh', never default an unknown cadence to
+   looking okay. todayISO is a required argument, not defaulted to
+   npeTodayISO() here, so this stays a pure function of its inputs -- the
+   test harness loads this file's NPE_TESTABLE_PURE block in isolation,
+   where npeTodayISO (defined outside that block) doesn't exist; real
+   callers (status.html) pass npeTodayISO() explicitly at the call site. */
+function npeFreshness(latestObsDate, frequency, todayISO) {
+  if (!latestObsDate) return { status: 'unknown', daysSinceLatest: null };
+  var lagDays = npeExpectedLagDays(frequency);
+  var latestMs = new Date(latestObsDate + 'T00:00:00Z').getTime();
+  var todayMs = new Date(todayISO + 'T00:00:00Z').getTime();
+  var daysSinceLatest = Math.round((todayMs - latestMs) / 86400000);
+  if (lagDays == null) return { status: 'unknown', daysSinceLatest: daysSinceLatest };
+  return { status: daysSinceLatest > lagDays ? 'stale' : 'fresh', daysSinceLatest: daysSinceLatest };
+}
+
 /* === NPE_TESTABLE_PURE_END === */
 
 /* ─── Forecasting: additive Holt-Winters with an approximate 95% band ───

@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadShared } = require('./load_shared.cjs');
 
-const { npeScale, npeUnitMul, npeAbbrev, npeFormat, npeStats } = loadShared();
+const { npeScale, npeUnitMul, npeAbbrev, npeFormat, npeStats, npeExpectedLagDays, npeFreshness } = loadShared();
 
 test('npeUnitMul reads the scale word out of a unit label', () => {
   assert.equal(npeUnitMul('Naira Thousands'), 1e3);
@@ -96,4 +96,42 @@ test('npeStats: no year-over-year match when nothing falls within 7 days', () =>
   ];
   const s = npeStats(series);
   assert.equal(s.yoy, null);
+});
+
+test('npeExpectedLagDays: known frequencies get a grace period, policy-decision and unrecognized frequencies get null', () => {
+  assert.equal(npeExpectedLagDays('daily'), 2);
+  assert.equal(npeExpectedLagDays('weekly'), 9);
+  assert.equal(npeExpectedLagDays('monthly'), 45);
+  assert.equal(npeExpectedLagDays('quarterly'), 120);
+  assert.equal(npeExpectedLagDays('annual'), 400);
+  assert.equal(npeExpectedLagDays('policy decision'), null);
+  assert.equal(npeExpectedLagDays('made up frequency'), null);
+});
+
+test('npeFreshness: the exact gdp_growth case found live this session -- a quarterly series stuck 2 years behind is stale, not just "old"', () => {
+  const f = npeFreshness('2024-12-31', 'quarterly', '2026-12-11');
+  assert.equal(f.status, 'stale');
+  assert.ok(f.daysSinceLatest > 700);
+});
+
+test('npeFreshness: cbn_crude_oil_price_daily (genuinely daily) a day old is fresh, a week old is stale', () => {
+  assert.equal(npeFreshness('2026-12-10', 'daily', '2026-12-11').status, 'fresh');
+  assert.equal(npeFreshness('2026-12-04', 'daily', '2026-12-11').status, 'stale');
+});
+
+test('npeFreshness: cbn_oil_domestic_production and cbn_usd_bdc_rate are monthly, not daily -- a few days old must not read as stale', () => {
+  // Confirmed live this session: oil production/export volume and the BDC
+  // parallel-market rate are monthly series, not daily movers. A monthly
+  // series only 3 days past its last observation is completely normal.
+  assert.equal(npeFreshness('2026-12-08', 'monthly', '2026-12-11').status, 'fresh');
+});
+
+test('npeFreshness: policy-decision series (mpr, NTB rates) are never flagged stale -- they update on MPC meetings, not a calendar', () => {
+  const f = npeFreshness('2020-01-01', 'policy decision', '2026-12-11');
+  assert.equal(f.status, 'unknown');
+});
+
+test('npeFreshness: a missing latest date is unknown, not silently treated as fresh', () => {
+  assert.equal(npeFreshness(null, 'daily', '2026-12-11').status, 'unknown');
+  assert.equal(npeFreshness(undefined, 'daily', '2026-12-11').status, 'unknown');
 });

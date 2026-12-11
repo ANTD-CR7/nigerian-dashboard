@@ -74,8 +74,9 @@
 
   <div class="chart-card reveal">
     <div class="chart-card-title">Data Freshness</div>
+    <p class="chart-context">Every live indicator, checked against its own expected update cadence — not a hardcoded list. "Stale" means the latest observation is older than that indicator's frequency should allow (e.g. a quarterly series is stale once it's &gt;120 days behind; a daily series, &gt;2 days).</p>
     <div id="loading-fresh" style="padding:16px;font-family:var(--font-mono);font-size:0.75rem;color:var(--slate);">Checking…</div>
-    <div class="data-table-wrap"><table class="data-table" id="fresh-table" style="display:none"><thead><tr><th>Category</th><th>Indicator</th><th>Current To</th><th>Source</th></tr></thead><tbody id="fresh-tbody"></tbody></table></div>
+    <div class="data-table-wrap"><table class="data-table" id="fresh-table" style="display:none"><thead><tr><th>Category</th><th>Indicator</th><th>Current To</th><th>Freshness</th><th>Source</th></tr></thead><tbody id="fresh-tbody"></tbody></table></div>
   </div>
 
 </div></main>
@@ -145,14 +146,31 @@ async function checkMirror(url,dotId,detailId,linkLabel,corsSupported){
   }
 }
 async function freshness(){
-  const cats=[['Economy — GDP','gdp_growth','NBS'],['Economy — Inflation','inflation','NBS'],['Currency — Exchange Rate','exchange_rate','CBN'],['Economy — Interest Rate','mpr','CBN'],['CBN Data — FX Reserves','fx_reserves','CBN']];
   try{
-    const rows=await Promise.all(cats.map(([,id])=>fetch(`${SB}/observations?indicator_id=eq.${id}&select=obs_date&order=obs_date.desc&limit=1`,{headers:H}).then(r=>r.json())));
+    const catalogue=await npeCatalogue();
+    const today=npeTodayISO();
+    const results=new Array(catalogue.length);
+    const CONCURRENCY=20;
+    let next=0;
+    async function worker(){
+      while(next<catalogue.length){
+        const i=next++;
+        const ind=catalogue[i];
+        let latest=null;
+        try{
+          const rows=await fetch(`${SB}/observations?indicator_id=eq.${ind.id}&select=obs_date&order=obs_date.desc&limit=1`,{headers:H}).then(r=>r.json());
+          latest=rows&&rows[0]&&rows[0].obs_date||null;
+        }catch(e){ /* leave latest=null -> renders as "unknown" below */ }
+        results[i]={ind,latest,fresh:npeFreshness(latest,ind.frequency,today)};
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(CONCURRENCY,catalogue.length)},worker));
     const tbody=document.getElementById('fresh-tbody');
-    cats.forEach(([label,id,src],i)=>{
-      const row=rows[i]&&rows[i][0];
-      const current=row?new Date(row.obs_date+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'}):'—';
-      tbody.innerHTML+=`<tr><td>${label}</td><td class="src">${id}</td><td>${current}</td><td class="src">${src}</td></tr>`;
+    const badgeCls={fresh:'status-up',stale:'status-down',unknown:'status-pending'};
+    const badgeLabel=(f)=>f.status==='fresh'?'Fresh':f.status==='stale'?`Stale (${f.daysSinceLatest}d)`:'Unknown cadence';
+    results.forEach(({ind,latest,fresh})=>{
+      const current=latest?new Date(latest+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'}):'—';
+      tbody.innerHTML+=`<tr><td>${ind.category}</td><td class="src">${ind.name} <span style="color:var(--slate)">(${ind.id})</span></td><td>${current}</td><td><span class="status-dot ${badgeCls[fresh.status]}" style="display:inline-block;margin-right:6px;vertical-align:middle;"></span>${badgeLabel(fresh)}</td><td class="src">${ind.source||'—'}</td></tr>`;
     });
     document.getElementById('loading-fresh').style.display='none';
     document.getElementById('fresh-table').style.display='table';
