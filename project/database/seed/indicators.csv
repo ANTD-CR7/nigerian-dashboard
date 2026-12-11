@@ -195,6 +195,8 @@ dmo_total_external_debt_ngn,Total External Debt (NGN),Naira Millions,From DMO's 
 dmo_total_external_debt_usd,Total External Debt (USD),USD Millions,From DMO's quarterly Total Public Debt reports (PDF). External + Domestic should sum to the Total; documents that don't reconcile are dropped by the connector.,DMO,
 dmo_total_public_debt_ngn,Total Public Debt (NGN),Naira Millions,From DMO's quarterly Total Public Debt reports (PDF). External + Domestic should sum to the Total; documents that don't reconcile are dropped by the connector.,DMO,
 dmo_total_public_debt_usd,Total Public Debt (USD),USD Millions,From DMO's quarterly Total Public Debt reports (PDF). External + Domestic should sum to the Total; documents that don't reconcile are dropped by the connector.,DMO,
+budgetoffice_revenue_actual,FGN Revenue Actual (Budget Office),Naira Billions,From the Budget Office of the Federation's quarterly Budget Implementation Report (Table 3.9); the current-quarter actual value for the first lettered revenue row.,Budget Office,
+budgetoffice_fiscal_deficit_actual,FGN Fiscal Deficit Actual (Budget Office),Naira Billions,From the Budget Office of the Federation's quarterly Budget Implementation Report (Table 3.9); the current-quarter actual value for the row whose label mentions "deficit".,Budget Office,
 eur_buying,EURO Buying Rate,NGN,CBN EUR buying rate monthly average,CBN,
 eur_central,EURO Central Rate,NGN,CBN EUR central rate monthly average,CBN,
 eur_rate,EUR/NGN Exchange Rate,NGN per EUR,Official Euro to Naira central rate,CBN,
