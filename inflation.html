@@ -205,7 +205,7 @@ document.getElementById('apply-filter').addEventListener('click', () => {
   const s=document.getElementById('flt-start').value, e=document.getElementById('flt-end').value;
   loadAll(s,e);
 });
-loadAll();
+document.addEventListener('DOMContentLoaded', function () { loadAll(); });
 </script>
 <script src="npe-units.js"></script>
 <script src="shared.js"></script>
