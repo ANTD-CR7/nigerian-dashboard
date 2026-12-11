@@ -925,8 +925,7 @@ document.getElementById('apply-chart-filter').addEventListener('click', async ()
   if (btn) btn.addEventListener('click', () => window[key] && window[key].resetZoom());
 });
 
-loadData();
-loadCoverage();
+document.addEventListener('DOMContentLoaded', function () { loadData(); loadCoverage(); });
 async function initAnalyticsPanel() {
   try {
     const cat = await npeCatalogue();
