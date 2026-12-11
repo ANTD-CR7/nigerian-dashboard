@@ -308,8 +308,10 @@ function showLoadError(err) {
 }
 
 /* ─── Last-updated timestamp ─── */
-var SHARED_SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
-var SHARED_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+// Audit #10/#107: was its own hardcoded literal here, now shares the single
+// source in npe-config.js (loaded in every page's <head> before this file).
+var SHARED_SB  = NPE_SB_URL;
+var SHARED_KEY = NPE_SB_KEY;
 
 /* ─── Paginated fetch (audit #53) ───
    This Supabase project caps a single response at 1000 rows regardless of the
@@ -369,7 +371,7 @@ function attachLastUpdated(elId, indicatorId, sourceLabel) {
   var el = document.getElementById(elId);
   if (!el) return;
   fetch(SHARED_SB + '/observations?indicator_id=eq.' + indicatorId + '&select=obs_date&order=obs_date.desc&limit=1', {
-    headers: { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY }
+    headers: { apikey: SHARED_KEY }
   })
     .then(function(r) { return r.json(); })
     .then(function(rows) {
@@ -568,7 +570,7 @@ function drawSparkline(elId, series, color) {
    (a higher value wouldn't return more without pagination anyway). */
 function npeCatalogue() {
   return fetch(SHARED_SB + '/indicators?select=id,name,unit,source,frequency&limit=1000',
-      { headers: { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY } })
+      { headers: { apikey: SHARED_KEY } })
     .then(function (r) { return r.json(); })
     .then(function (rows) {
       return rows.map(function (x) { x.category = npeCategory(x.id); return x; })
@@ -591,7 +593,7 @@ function npeCatalogue() {
 var _npePlatformStatsPromise = null;
 function npePlatformStats() {
   if (_npePlatformStatsPromise) return _npePlatformStatsPromise;
-  var H = { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY, Prefer: 'count=exact' };
+  var H = { apikey: SHARED_KEY, Prefer: 'count=exact' };
   function total(r) {
     var cr = r.headers.get('content-range'); // e.g. "0-0/493"
     var n = cr && Number(cr.split('/')[1]);

@@ -7,6 +7,7 @@
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
   <meta name="npedata-provenance" content="3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966">
 <meta charset="UTF-8">
+<script src="npe-config.js"></script>
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Compose a cited, print-ready Nigerian economic briefing from any indicators — charts, statistics, event context, citations and method notes, generated live from the data.">
@@ -118,9 +119,9 @@
 <script src="shared.js"></script>
 <script>
 (function(){
-  var SB='https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
-  var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
-  var H={apikey:KEY,Authorization:'Bearer '+KEY};
+  var SB=NPE_SB_URL;
+  var KEY=NPE_SB_KEY;
+  var H={ apikey: KEY };
   var ORG={CBN:'Central Bank of Nigeria',NBS:'National Bureau of Statistics',WB:'World Bank','World Bank':'World Bank'};
   var CATMAP={}, chartsAlive=[];
   function fmtD(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
