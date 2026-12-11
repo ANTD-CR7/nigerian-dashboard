@@ -129,8 +129,7 @@ async function load(start,end){
 document.getElementById('apply-filter').addEventListener('click', () => {
   load(document.getElementById('flt-start').value, document.getElementById('flt-end').value);
 });
-document.addEventListener('DOMContentLoaded', function(){ attachLastUpdated('last-updated', 'nfem_closing', 'CBN'); });
-load();
+document.addEventListener('DOMContentLoaded', function(){ attachLastUpdated('last-updated', 'nfem_closing', 'CBN'); load(); });
 </script>
 <script src="npe-units.js"></script>
 <script src="shared.js"></script>

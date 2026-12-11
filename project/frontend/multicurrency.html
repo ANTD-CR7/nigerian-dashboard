@@ -197,8 +197,7 @@ document.getElementById('apply-filter').addEventListener('click', () => {
   drawSingleChart(document.getElementById('currency-select').value);
   document.getElementById('filter-status').textContent=`${fmt(currentFilter.start)} – ${fmt(currentFilter.end)} loaded`;
 });
-document.addEventListener('DOMContentLoaded', function(){ attachLastUpdated('last-updated', 'usd_central', 'CBN'); });
-load();
+document.addEventListener('DOMContentLoaded', function(){ attachLastUpdated('last-updated', 'usd_central', 'CBN'); load(); });
 </script>
 <script src="npe-units.js"></script>
 <script src="shared.js"></script>
