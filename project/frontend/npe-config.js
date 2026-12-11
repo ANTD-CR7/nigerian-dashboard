@@ -29,13 +29,12 @@
  * `apikey` only, with no `Authorization` header, as part of this same
  * change.
  *
- * main.py / export_seed.py intentionally still use the LEGACY key (via the
- * SUPABASE_KEY env var), not this one: the installed `supabase-py` 2.7.4
- * hard-validates its key against a JWT-shaped regex in Client.__init__ and
- * raises SupabaseException("Invalid API key") on sight of a `sb_...` key.
- * Moving the backend over needs a supabase-py upgrade first (its own
- * change, with its own compatibility testing) -- not bundled into a key
- * swap silently.
+ * main.py / export_seed.py read their own copy from the SUPABASE_KEY env
+ * var, not this file -- requirements.txt was upgraded to supabase-py
+ * 2.33.0 (from 2.7.4, which hard-rejected this key format) in the same
+ * change, so SUPABASE_KEY can now be set to this same publishable key too.
+ * That's a Render dashboard edit, done once this is live, not a file in
+ * this repo.
  */
 var NPE_SB_URL = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
 var NPE_SB_KEY = 'sb_publishable_PBI-z7G_XGChz0QzZJyfOg_BlzIV2xZ';
