@@ -25,7 +25,19 @@ fastapi==0.133.0
 # vulnerable 0.0.12.
 python-multipart>=0.0.18
 uvicorn[standard]==0.30.6
-supabase==2.7.4
+# 2.7.4 could not create a client with the modern sb_publishable_... key
+# format (audit #107 backend half): Client.__init__ hard-validated the key
+# against a JWT-shaped regex and raised SupabaseException("Invalid API
+# key") on sight of one. That check is gone by 2.33.0 (diffed against
+# 2.7.4's _sync/client.py to confirm, not assumed from changelog text).
+# 2.33.0, not the newest 2.34.1, because 2.34.x raises its own floor to
+# Python >=3.11, breaking this project's 3.10 CI leg -- 2.33.0 is the
+# last release still declaring >=3.9. Tested: full pytest suite green,
+# a real create_client() + live query against the new key (verified
+# matching data to the pre-upgrade legacy-key result), and an in-process
+# main.py boot + /api/v1/analytics/inflation request returning real data,
+# all before pinning this.
+supabase==2.33.0
 httpx==0.27.2
 openpyxl==3.1.5
 # pdfplumber==0.11.11 requires Pillow>=13.0.0, which only has wheels for
