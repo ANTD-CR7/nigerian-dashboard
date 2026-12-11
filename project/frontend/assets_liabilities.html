@@ -82,7 +82,7 @@
 <script>
 const SB=NPE_SB_URL;
 const KEY=NPE_SB_KEY;
-const H={apikey:KEY,Authorization:'Bearer '+KEY};
+const H={ apikey: KEY };
 async function sb(indicator,extra){const rows=await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&select=obs_date,value&order=obs_date.asc${extra||''}`,H);return rows.map(row=>({obs_date:row.obs_date,value:parseFloat(row.value)}));}
 function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
 function fmtB(v){if(v==null)return'-';return '₦'+(v/1e9).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'T';}

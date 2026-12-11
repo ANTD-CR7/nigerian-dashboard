@@ -70,7 +70,7 @@
 (function(){
   var SB=NPE_SB_URL;
   var KEY=NPE_SB_KEY;
-  var H={apikey:KEY,Authorization:'Bearer '+KEY};
+  var H={ apikey: KEY };
   var q=new URLSearchParams(location.search);
   var id=(q.get('indicator')||'exchange_rate').replace(/[^a-zA-Z0-9_]/g,'');
   var months=parseInt(q.get('months')||'0',10);

@@ -371,7 +371,7 @@ function attachLastUpdated(elId, indicatorId, sourceLabel) {
   var el = document.getElementById(elId);
   if (!el) return;
   fetch(SHARED_SB + '/observations?indicator_id=eq.' + indicatorId + '&select=obs_date&order=obs_date.desc&limit=1', {
-    headers: { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY }
+    headers: { apikey: SHARED_KEY }
   })
     .then(function(r) { return r.json(); })
     .then(function(rows) {
@@ -570,7 +570,7 @@ function drawSparkline(elId, series, color) {
    (a higher value wouldn't return more without pagination anyway). */
 function npeCatalogue() {
   return fetch(SHARED_SB + '/indicators?select=id,name,unit,source,frequency&limit=1000',
-      { headers: { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY } })
+      { headers: { apikey: SHARED_KEY } })
     .then(function (r) { return r.json(); })
     .then(function (rows) {
       return rows.map(function (x) { x.category = npeCategory(x.id); return x; })
@@ -593,7 +593,7 @@ function npeCatalogue() {
 var _npePlatformStatsPromise = null;
 function npePlatformStats() {
   if (_npePlatformStatsPromise) return _npePlatformStatsPromise;
-  var H = { apikey: SHARED_KEY, Authorization: 'Bearer ' + SHARED_KEY, Prefer: 'count=exact' };
+  var H = { apikey: SHARED_KEY, Prefer: 'count=exact' };
   function total(r) {
     var cr = r.headers.get('content-range'); // e.g. "0-0/493"
     var n = cr && Number(cr.split('/')[1]);

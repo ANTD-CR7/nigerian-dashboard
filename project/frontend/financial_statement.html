@@ -81,7 +81,7 @@
 <script>
 const SB_URL=NPE_SB_URL+'/observations';
 const SB_KEY=NPE_SB_KEY;
-const SB_HDRS={apikey:SB_KEY,Authorization:`Bearer ${SB_KEY}`};
+const SB_HDRS={apikey:SB_KEY};
 function fetchSB(id,extra){return fetch(`${SB_URL}?indicator_id=eq.${id}&order=obs_date.asc${extra||''}`,{headers:SB_HDRS}).then(r=>r.json());}
 function fmtYear(d){return d.substring(0,4);}
 function fmtN(v){if(v==null)return'-';return Number(v).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0});}

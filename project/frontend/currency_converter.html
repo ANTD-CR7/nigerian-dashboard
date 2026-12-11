@@ -103,7 +103,7 @@
 <script>
 const SB=NPE_SB_URL;
 const KEY=NPE_SB_KEY;
-const H={apikey:KEY,Authorization:'Bearer '+KEY};
+const H={ apikey: KEY };
 async function latest(indicator){const r=await fetch(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.desc&limit=1`,{headers:H});const j=await r.json();return j&&j.length?{value:parseFloat(j[0].value),obs_date:j[0].obs_date}:null;}
 function fmt(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});}
 const CUR=['usd','gbp','eur','cny','chf','zar','aed','sar','sdr','cfa','waua'];

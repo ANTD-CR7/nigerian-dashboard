@@ -12,6 +12,30 @@
  * secret in the confidentiality sense -- the actual risk #10 names is a
  * rotation silently missing a spot, not disclosure. One source now; load
  * this file before any script that reads NPE_SB_URL / NPE_SB_KEY.
+ *
+ * #107 follow-up: this is now the modern `sb_publishable_...` key, not the
+ * original legacy `eyJhbGci...` JWT anon key that was exposed in ~299
+ * commits. Supabase's dashboard had already provisioned this key
+ * independently of the legacy one (confirmed live via the Supabase
+ * management API), so switching to it is a same-permissions (RLS-gated
+ * read-only), different-credential swap -- not a request to Supabase to
+ * reissue the compromised one. The legacy key is disabled separately in the
+ * Supabase dashboard once this is confirmed live, which this file alone
+ * can't do.
+ *
+ * Per Supabase's own docs, a publishable/secret key is REJECTED if also
+ * sent on `Authorization: Bearer` (only legacy JWT keys go there) -- every
+ * fetch() call site that read this file was audited and changed to send
+ * `apikey` only, with no `Authorization` header, as part of this same
+ * change.
+ *
+ * main.py / export_seed.py intentionally still use the LEGACY key (via the
+ * SUPABASE_KEY env var), not this one: the installed `supabase-py` 2.7.4
+ * hard-validates its key against a JWT-shaped regex in Client.__init__ and
+ * raises SupabaseException("Invalid API key") on sight of a `sb_...` key.
+ * Moving the backend over needs a supabase-py upgrade first (its own
+ * change, with its own compatibility testing) -- not bundled into a key
+ * swap silently.
  */
 var NPE_SB_URL = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
-var NPE_SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+var NPE_SB_KEY = 'sb_publishable_PBI-z7G_XGChz0QzZJyfOg_BlzIV2xZ';
