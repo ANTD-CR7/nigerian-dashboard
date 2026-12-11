@@ -2416,6 +2416,60 @@ def test_collector_runner_upsert_writes_vintage_before_observation(monkeypatch):
     assert order == ["observations", "observation_vintages", "observations"]
 
 
+def test_collector_runner_upsert_strips_the_validation_issues_key(monkeypatch):
+    """Flagged rows (validate_mode="warn") carry an extra "issues" key added
+    by validation.py's validate_batch -- it exists only for the run's own
+    JSON report, not as a column on either table. Confirmed live: sending it
+    straight to Supabase's upsert() made PostgREST reject the whole batch
+    with a schema-cache error ("Could not find the 'issues' column of
+    'observations'"), silently breaking real writes for 7 connectors on
+    2026-12-10. Both inserts must build an explicit-keys dict instead."""
+    from collectors import runner
+
+    monkeypatch.setenv("NPE_COLLECT_WRITE", "true")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-service-key")
+
+    calls = []
+
+    class _Query:
+        def select(self, *a, **k): return self
+        def in_(self, *a, **k): return self
+        def range(self, *a, **k): return self
+
+        def insert(self, payload, *a, **k):
+            calls.append(("insert", payload))
+            return self
+
+        def upsert(self, payload, *a, **k):
+            calls.append(("upsert", payload))
+            return self
+
+        def execute(self):
+            class R:
+                data = []
+            return R()
+
+    class _FakeClient:
+        def table(self, name):
+            return _Query()
+
+    monkeypatch.setattr("supabase.create_client", lambda url, key: _FakeClient())
+
+    rows = [{
+        "indicator_id": "inflation", "obs_date": "2025-01-01", "value": 34.8,
+        "source": "NBS",
+        "issues": [{"severity": "warn", "code": "above_range", "message": "value 34.8 is above the plausible maximum"}],
+    }]
+    runner._upsert(rows)
+
+    for kind, payload in calls:
+        for row in payload:
+            assert set(row.keys()) == {"indicator_id", "obs_date", "value", "source"}, (
+                f"{kind} payload leaked an extra key: {row.keys()}"
+            )
+
+
 def test_collector_runner_upsert_chunks_large_batches(monkeypatch):
     """A connector with more rows than the chunk size (e.g. the daily oil
     series, ~4,000 rows) must not be sent as one oversized request -- and the

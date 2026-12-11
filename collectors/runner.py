@@ -289,7 +289,18 @@ def _upsert(rows) -> int:
     # every earlier chunk is already safely committed if a later one fails.
     for batch in _chunked(changed):
         if batch:
-            client.table("observation_vintages").insert([
+            # Flagged rows (validate_mode="warn") carry an extra "issues" key
+            # (see validation.py's validate_batch) that exists only for the
+            # run's own JSON report, not as a column on either table -- both
+            # inserts must build an explicit-keys dict per row rather than
+            # upserting the row as-is, or PostgREST rejects the whole batch
+            # with a schema-cache error the moment one flagged row is in it.
+            # Confirmed live: this silently broke writes for 7 connectors
+            # (cbn_money_and_credit, cbn_nofr, cbn_exchange_rates, cbn_nfem,
+            # cbn_financial_data, cbn_omo, nbs_cpi_state) on 2026-12-10 --
+            # the observation_vintages insert below already stripped extra
+            # keys correctly; only the observations upsert hadn't.
+            clean_batch = [
                 {
                     "indicator_id": r["indicator_id"],
                     "obs_date": r["obs_date"],
@@ -297,8 +308,9 @@ def _upsert(rows) -> int:
                     "source": r["source"],
                 }
                 for r in batch
-            ]).execute()
-            client.table("observations").upsert(batch, on_conflict="indicator_id,obs_date").execute()
+            ]
+            client.table("observation_vintages").insert(clean_batch).execute()
+            client.table("observations").upsert(clean_batch, on_conflict="indicator_id,obs_date").execute()
     return len(changed)
 
 
