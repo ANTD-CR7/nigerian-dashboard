@@ -28,7 +28,7 @@ function loadShared() {
   const unitsSrc = fs.readFileSync(path.join(frontend, 'npe-units.js'), 'utf8');
   const statsSrc = sliceSharedStats(fs.readFileSync(path.join(frontend, 'shared.js'), 'utf8'));
   const factory = new Function(
-    `${unitsSrc}\n${statsSrc}\nreturn { npeScale, npeUnitMul, npeAbbrev, npeFormat, npeStats, NPE_NAIRA_THOUSANDS };`
+    `${unitsSrc}\n${statsSrc}\nreturn { npeScale, npeUnitMul, npeAbbrev, npeFormat, npeStats, npeExpectedLagDays, npeFreshness, NPE_NAIRA_THOUSANDS };`
   );
   return factory();
 }
