@@ -7,6 +7,7 @@
   <meta name="copyright" content="(c) 2026 Taoheed Abdulmanan Olaosebikan - Apache-2.0">
   <meta name="npedata-provenance" content="3b191f211c44c1286fd5ec5cf9ddb867988c33da3ea228040c9a7b53226c6966">
 <meta charset="UTF-8">
+<script src="npe-config.js"></script>
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Nigeria's quarterly real GDP growth rate and annual nominal GDP in USD billions. From the Nigerian Public Economic Data Aggregation and Analytics Platform — live CBN, NBS and World Bank data with a free Open API.">
@@ -168,8 +169,8 @@
 </footer>
 
 <script>
-const SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
-const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+const SB  = NPE_SB_URL;
+const KEY = NPE_SB_KEY;
 const H   = { apikey: KEY, Authorization: 'Bearer ' + KEY };
 async function sb(indicator, extra) {
   const rows = await npeFetchAll(`${SB}/observations?indicator_id=eq.${indicator}&order=obs_date.asc${extra||''}`, H);

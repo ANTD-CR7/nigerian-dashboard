@@ -308,8 +308,10 @@ function showLoadError(err) {
 }
 
 /* ─── Last-updated timestamp ─── */
-var SHARED_SB  = 'https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1';
-var SHARED_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0.0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw';
+// Audit #10/#107: was its own hardcoded literal here, now shares the single
+// source in npe-config.js (loaded in every page's <head> before this file).
+var SHARED_SB  = NPE_SB_URL;
+var SHARED_KEY = NPE_SB_KEY;
 
 /* ─── Paginated fetch (audit #53) ───
    This Supabase project caps a single response at 1000 rows regardless of the

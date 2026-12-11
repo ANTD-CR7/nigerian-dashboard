@@ -7,14 +7,21 @@ PURPOSE:
     drifts out of sync with the live DB as collectors run daily, and had
     fallen to 126/12,197 rows against a live 493/356,251 by 2026-12-08).
 
-    Uses the public, read-only anon key already committed in
-    project/frontend/shared.js -- intentionally public, enforced
+    Uses the public, read-only anon key -- intentionally public, enforced
     read-only by RLS (see CLAUDE.md Hard Rule #1 and CONTRIBUTING.md).
     This script only ever issues GET requests; it cannot write to the
     live database.
 
+    Audit #10/#107: this key used to be its own hardcoded literal here
+    (a 20th copy of the same string main.py, shared.js and every page
+    also hardcoded) -- now read from the SUPABASE_KEY env var, the same
+    one main.py already requires, so there's exactly one place a rotated
+    key needs updating per runtime (the live env var here, npe-config.js
+    for the browser).
+
 HOW TO RUN:
-    python project/database/seed/export_seed.py
+    SUPABASE_KEY=<the anon key, e.g. from Render's env vars or
+    project/frontend/npe-config.js> python project/database/seed/export_seed.py
 
     Safe to run anytime. Review the resulting git diff before committing
     a reseed -- a huge unexplained swing in row counts is worth a second
@@ -31,6 +38,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -38,11 +47,14 @@ from pathlib import Path
 
 SEED_DIR = Path(__file__).parent
 SUPABASE_URL = "https://fjsytcmcxapfbrwvawmu.supabase.co/rest/v1"
-ANON_KEY = (
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
-    "eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqc3l0Y21jeGFwZmJyd3Zhd211Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4OTcxOTgsImV4cCI6MjA5MTQ3MzE5OH0."
-    "0lGkBdBsY7bQGu4jlHQA0MKm54dd51QwJTdeill_ADw"
-)
+ANON_KEY = os.environ.get("SUPABASE_KEY")
+if not ANON_KEY:
+    sys.exit(
+        "SUPABASE_KEY is not set. This script needs the public anon key -- "
+        "the same value main.py reads from this env var, or the current "
+        "NPE_SB_KEY in project/frontend/npe-config.js. Example:\n"
+        "  SUPABASE_KEY=<key> python project/database/seed/export_seed.py"
+    )
 HEADERS = {"apikey": ANON_KEY, "Authorization": f"Bearer {ANON_KEY}"}
 PAGE_SIZE = 1000
 
