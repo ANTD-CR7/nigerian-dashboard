@@ -1894,6 +1894,148 @@ def test_fmdq_nibor_connector_skips_unparseable_file_without_aborting(monkeypatc
     assert "skipped 1 of 2" in capsys.readouterr().out
 
 
+def _make_sec_mmf_workbook(title, column_order, section_rows):
+    """Builds a minimal SEC "Monthly Update on Registered Mutual Funds"
+    workbook. column_order is a list of header strings in whatever order
+    that era used (confirmed live: 2022 is S/N, FUND MANAGER, FUND, ...,
+    "Return on Equity (RoE)"; 2026 is S/N, FUND, FUND MANAGER, ...,
+    "RETURN ON EQUITY (ROE)" -- different order AND casing). section_rows
+    is a list of either ("SECTION NAME",) for a section/sub-total header
+    row, or a dict of {header_text: value} for a fund data row."""
+    import io
+
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append([title])
+    ws.append(column_order)
+    sn = 1
+    for item in section_rows:
+        if len(item) == 1:
+            ws.append([item[0]])
+        else:
+            row = [None] * len(column_order)
+            row[column_order.index("S/N")] = sn
+            sn += 1
+            for key, value in item.items():
+                row[column_order.index(key)] = value
+            ws.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_sec_mmf_parses_both_column_order_eras_and_only_the_money_market_section():
+    """2022's column order (S/N, FUND MANAGER, FUND, ..., "Return on
+    Equity (RoE)") and 2026's (S/N, FUND, FUND MANAGER, ...,
+    "RETURN ON EQUITY (ROE)") must both parse by header *name*, never a
+    hardcoded position -- and rows under "EQUITY BASED FUNDS" or past the
+    money-market section's own "Sub Total" must never leak in."""
+    from collectors.sec_money_market_funds import _parse_money_market_section
+
+    for title, columns, roe_header in (
+        ("SPREADSHEET OF REGISTERED MUTUAL FUNDS AS AT 31ST JANUARY, 2022",
+         ["S/N", "FUND MANAGER", "FUND", "Return on Equity (RoE)"], "Return on Equity (RoE)"),
+        ("MONTHLY UPDATE ON REGISTERED MUTUAL FUNDS AS AT 30TH SEPTEMBER, 2026",
+         ["S/N", "FUND", "FUND MANAGER", "RETURN ON EQUITY (ROE)"], "RETURN ON EQUITY (ROE)"),
+    ):
+        raw = _make_sec_mmf_workbook(title, columns, [
+            ("EQUITY BASED FUNDS",),
+            {"FUND": "Some Equity Fund", "FUND MANAGER": "X", roe_header: 0.5},
+            ("Sub Total",),
+            ("MONEY MARKET FUNDS",),
+            {"FUND": "AIICO Money Market Fund", "FUND MANAGER": "AIICO", roe_header: 0.0153},
+            {"FUND": "ARM Money Market Fund", "FUND MANAGER": "ARM", roe_header: 0.0102},
+            ("Sub Total",),
+            ("BOND/FIXED INCOME FUNDS",),
+            {"FUND": "Some Bond Fund", "FUND MANAGER": "Y", roe_header: 0.2},
+        ])
+        rows = list(_parse_money_market_section(raw))
+        assert rows == [
+            ("AIICO Money Market Fund", 0.0153, 2022 if "2022" in title else 2026, 1 if "2022" in title else 9),
+            ("ARM Money Market Fund", 0.0102, 2022 if "2022" in title else 2026, 1 if "2022" in title else 9),
+        ]
+
+
+def test_sec_mmf_skips_div0_without_crashing():
+    """A fund's ROE cell is occasionally a literal "#DIV/0!" string (a
+    newly-registered fund with zero prior-month NAV, confirmed live in the
+    Sept 2026 file) -- must be skipped, never coerced to 0 or guessed."""
+    from collectors.sec_money_market_funds import _parse_money_market_section
+
+    columns = ["S/N", "FUND", "FUND MANAGER", "RETURN ON EQUITY (ROE)"]
+    raw = _make_sec_mmf_workbook(
+        "MONTHLY UPDATE ON REGISTERED MUTUAL FUNDS AS AT 30TH SEPTEMBER, 2026",
+        columns,
+        [
+            ("MONEY MARKET FUNDS",),
+            {"FUND": "Broken Fund", "FUND MANAGER": "Z", "RETURN ON EQUITY (ROE)": "#DIV/0!"},
+            {"FUND": "AIICO Money Market Fund", "FUND MANAGER": "AIICO", "RETURN ON EQUITY (ROE)": 0.0153},
+        ],
+    )
+    rows = list(_parse_money_market_section(raw))
+    assert rows == [("AIICO Money Market Fund", 0.0153, 2026, 9)]
+
+
+def test_sec_mmf_connector_yields_percent_scaled_value_with_month_end_date(monkeypatch):
+    """The ROE column is a fraction (0.0138 = 1.38%) -- the connector must
+    scale by 100 to match the project's own Percent (%) convention (mpr/
+    inflation store e.g. 23.0000 for 23%, confirmed live), and obs_date
+    must be the report month's last calendar day, not the 1st or the
+    literal day digit in the title text."""
+    from collectors import sec_money_market_funds as sec
+
+    raw = _make_sec_mmf_workbook(
+        "MONTHLY UPDATE ON REGISTERED MUTUAL FUNDS AS AT 30TH SEPTEMBER, 2026",
+        ["S/N", "FUND", "FUND MANAGER", "RETURN ON EQUITY (ROE)"],
+        [
+            ("MONEY MARKET FUNDS",),
+            {"FUND": "AIICO Money Market Fund", "FUND MANAGER": "AIICO", "RETURN ON EQUITY (ROE)": 0.0153},
+        ],
+    )
+    monkeypatch.setattr(sec, "_iter_resources", lambda start_year: iter(["http://x/file.xlsx"]))
+    monkeypatch.setattr(sec, "_get", lambda url, **kwargs: raw)
+
+    rows = list(sec.SECMoneyMarketFundConnector().fetch())
+    assert rows == [{
+        "indicator_id": "secmmf_aiico_money_market_fund",
+        "obs_date": "2026-09-30",
+        "value": pytest.approx(1.53),
+        "source": "SEC",
+    }]
+
+
+def test_sec_mmf_connector_skips_unparseable_file_without_aborting(capsys, monkeypatch):
+    """One bad/unparseable monthly file (e.g. the site retitling the sheet)
+    must not abort the whole run, and (audit #90 pattern) the skip must be
+    visible in the run's own output."""
+    from collectors import sec_money_market_funds as sec
+
+    def fake_iter_resources(start_year):
+        yield "http://x/bad.xlsx"
+        yield "http://x/good.xlsx"
+
+    good_raw = _make_sec_mmf_workbook(
+        "MONTHLY UPDATE ON REGISTERED MUTUAL FUNDS AS AT 30TH SEPTEMBER, 2026",
+        ["S/N", "FUND", "FUND MANAGER", "RETURN ON EQUITY (ROE)"],
+        [("MONEY MARKET FUNDS",), {"FUND": "AIICO Money Market Fund", "FUND MANAGER": "AIICO", "RETURN ON EQUITY (ROE)": 0.0153}],
+    )
+
+    def fake_get(url, **kwargs):
+        if "bad" in url:
+            raise ConnectionError("simulated failure")
+        return good_raw
+
+    monkeypatch.setattr(sec, "_iter_resources", fake_iter_resources)
+    monkeypatch.setattr(sec, "_get", fake_get)
+
+    rows = list(sec.SECMoneyMarketFundConnector().fetch())
+    assert len(rows) == 1
+    assert rows[0]["indicator_id"] == "secmmf_aiico_money_market_fund"
+    assert "skipped 1 of 2" in capsys.readouterr().out
+
+
 def test_budget_office_select_revenue_and_deficit_2018_labels():
     """2018's row labels ("TOTAL RETAINED REVENUE", "Fiscal Deficit") are
     different text from 2026's, but the "A" / "deficit" selection rules
