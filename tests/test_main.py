@@ -3271,6 +3271,32 @@ def test_fetch_uses_cache(monkeypatch):
     main._CACHE.clear()
 
 
+def test_cached_holt_winters_reuses_result_for_identical_inputs(monkeypatch):
+    """Audit #8: holt_winters' own grid search (up to 729 alpha/beta/gamma
+    combinations) must not re-run on every /forecast or /analytics call for
+    the same series/params -- keyed on the actual values/m/periods/ci, not
+    the request's indicator_id/start/end, so it's correct regardless of how
+    two requests arrived at the same inputs."""
+    main._CACHE.clear()
+    calls = {"n": 0}
+    real_hw = forecasting.holt_winters
+    def _counting_hw(values, m, periods, ci=0.95):
+        calls["n"] += 1
+        return real_hw(values, m, periods, ci=ci)
+    monkeypatch.setattr(main.forecasting, "holt_winters", _counting_hw)
+    values = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    a = main._cached_holt_winters(values, 0, 3)
+    b = main._cached_holt_winters(values, 0, 3)
+    assert a == b
+    assert calls["n"] == 1  # second call served from cache
+    # A different `periods` is a different forecast -- must not reuse the
+    # wrong cached result.
+    c = main._cached_holt_winters(values, 0, 4)
+    assert calls["n"] == 2
+    assert c != a
+    main._CACHE.clear()
+
+
 def test_fetch_defaults_end_to_today_not_a_stale_hardcoded_date(monkeypatch):
     """Regression for #37: end used to default to a literal 2026-12-31
     across ~20 endpoints, silently truncating data added after that date.
