@@ -3810,3 +3810,30 @@ def test_export_csv_defaults_to_full_history_not_2020(monkeypatch):
     assert r.status_code == 200
     assert seen["start"] == "1900-01-01"
     assert seen["start"] != "2020-01-01"
+
+
+def test_indicators_config_unit_matches_live_db_label_for_known_ids():
+    """Regression for #111: indicators_config.py's INDICATORS dict is one
+    of three places that independently describe a series' unit, and it had
+    drifted from the live DB's own `indicators.unit` column for
+    `currency_circulation_full` and 7 camelCase constant-price GDP ids,
+    which said "Naira Millions"/"Naira Billions" where the DB says "NGN
+    Millions"/"NGN Billions" -- a pure wording difference, since npeFormat()
+    in npe-units.js matches "million"/"billion" as a case-insensitive
+    substring regardless of the "Naira"/"NGN" prefix, so this doesn't change
+    anything displayed. Fixed to match the DB.
+
+    Deliberately NOT touching the 39 currency buying/central/selling ids
+    the live DB labels bare "NGN": test_currency_rate_indicators_say_naira_per_code_not_bare_ngn
+    already pins those to "Naira per <CODE>" on purpose, since npeFormat()'s
+    FX-rate branch only matches a "per <code>" pattern -- there the DB's
+    own label is the stale one, not this file's."""
+    assert main.INDICATORS["currency_circulation_full"]["unit"] == "NGN Millions"
+
+    expected_ngn_billions_ids = {
+        "gdp_agriculture", "gdp_industry", "gdp_manufacturing",
+        "gdp_construction", "gdp_services", "gdp_trade",
+        "gdp_telecommunicationsAndInformationServices",
+    }
+    for indicator_id in expected_ngn_billions_ids:
+        assert main.INDICATORS[indicator_id]["unit"] == "NGN Billions", indicator_id
