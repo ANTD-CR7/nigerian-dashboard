@@ -65,8 +65,8 @@
       <section class="ops-panel ops-action"><label>&nbsp;</label><button id="pg-run" type="button">Validate ⟶</button></section>
       <section class="ops-panel"><label>Status</label><strong class="inline-status" id="pg-status">Waiting for data…</strong></section>
     </div>
-    <label for="pg-text" style="font-family:var(--font-mono);font-size:0.62rem;color:var(--slate);letter-spacing:0.08em;text-transform:uppercase;display:block;margin:16px 0 8px;">…or paste CSV here (obs_date,value)</label>
-    <textarea id="pg-text" rows="7" spellcheck="false" style="width:100%;background:var(--black);color:rgba(245,240,232,0.85);border:1px solid rgba(245,240,232,0.12);border-radius:8px;padding:12px 14px;font-family:var(--font-mono);font-size:0.74rem;line-height:1.6;resize:vertical;"></textarea>
+    <label for="pg-text" style="font-family:var(--font-mono);font-size: 0.75rem;color:var(--slate);letter-spacing:0.08em;text-transform:uppercase;display:block;margin:16px 0 8px;">…or paste CSV here (obs_date,value)</label>
+    <textarea id="pg-text" rows="7" spellcheck="false" style="width:100%;background:var(--black);color:rgba(245,240,232,0.85);border:1px solid rgba(245,240,232,0.12);border-radius:8px;padding:12px 14px;font-family:var(--font-mono);font-size: 0.75rem;line-height:1.6;resize:vertical;"></textarea>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
       <button type="button" class="btn-chart-tool" id="pg-clean" style="margin-top:0;">Load a clean sample</button>
       <button type="button" class="btn-chart-tool" id="pg-messy" style="margin-top:0;">Load a deliberately broken sample</button>
@@ -125,7 +125,7 @@
         var detail=ok
           ? 'normalised → '+esc(row.normalized.obs_date)+' · '+esc(String(row.normalized.value))
           : esc(row.reasons.join('; '))+' <span style="color:var(--slate)">(input: '+esc(row.input.obs_date||'—')+' , '+esc(row.input.value||'—')+')</span>';
-        tb.innerHTML+='<tr><td>'+row.row+'</td><td><span class="takeaway-change '+(ok?'good':'bad')+'">'+(ok?'✓ valid':'✗ rejected')+'</span></td><td style="font-family:var(--font-mono);font-size:0.7rem;">'+detail+'</td></tr>';
+        tb.innerHTML+='<tr><td>'+row.row+'</td><td><span class="takeaway-change '+(ok?'good':'bad')+'">'+(ok?'✓ valid':'✗ rejected')+'</span></td><td style="font-family:var(--font-mono);font-size: 0.75rem;">'+detail+'</td></tr>';
       });
       status.textContent=j.rows_valid+' valid · '+j.rows_rejected+' rejected · nothing written';
       document.getElementById('pg-result-card').scrollIntoView({behavior:'smooth',block:'start'});

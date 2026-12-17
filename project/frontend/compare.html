@@ -189,7 +189,7 @@ async function runCompare(){
     warnEl.innerHTML=warns.map(w=>'<div class="prof-warn">⚠ '+w+'</div>').join('');
     document.getElementById('cmp-pearson').innerHTML=`<div style="display:flex;align-items:flex-start;gap:2rem;flex-wrap:wrap;">
       <div style="min-width:120px;"><div style="font-family:var(--font-mono);font-size:3rem;font-weight:500;color:${color};letter-spacing:-2px;line-height:1;">${rStr}</div>
-      <div style="font-family:var(--font-mono);font-size:0.6rem;color:var(--slate);text-transform:uppercase;letter-spacing:.1em;margin-top:.3rem;">Pearson r</div></div>
+      <div style="font-family:var(--font-mono);font-size: 0.75rem;color:var(--slate);text-transform:uppercase;letter-spacing:.1em;margin-top:.3rem;">Pearson r</div></div>
       <div style="flex:1;min-width:220px;"><div style="font-family:var(--font-display);font-size:1.1rem;color:var(--white);margin-bottom:.5rem;">${strength} ${direction} Correlation</div>
       <p style="font-family:var(--font-body);font-size:0.82rem;color:var(--slate);line-height:1.7;">Based on <strong style="color:var(--white)">${common.length}</strong> paired observations between <strong style="color:var(--white)">${npeEsc(indA.name)}</strong> and <strong style="color:var(--white)">${npeEsc(indB.name)}</strong> from ${fmt(common[0])} to ${fmt(common[common.length-1])}. R² = <strong style="color:var(--white)">${sig.r2.toFixed(3)}</strong> (${(sig.r2*100).toFixed(0)}% of the shared variance); the correlation is ${sig.significant?'statistically significant':'<strong style="color:var(--gold)">not statistically significant</strong>'} (${sig.label}).</p></div></div>`;
     document.getElementById('cmp-chart-title').textContent=`${indA.name} vs ${indB.name}`;

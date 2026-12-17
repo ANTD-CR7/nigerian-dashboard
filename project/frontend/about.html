@@ -112,7 +112,7 @@
   <div class="chart-card reveal">
     <div class="chart-card-title">Analytics — Methodology &amp; Limitations</div>
     <p style="font-family:var(--font-body);font-size:0.86rem;color:var(--slate);line-height:1.75;margin-bottom:18px;">Every figure on the analytics pages is computed transparently in the browser, directly from the aggregated data. The methods are deliberately classical and explainable — no black-box models — so any result can be reproduced and checked. The platform is designed to be <strong style="color:var(--white);">correct and honest over impressive</strong>: where a result is unreliable, it says so.</p>
-    <div style="font-family:var(--font-mono);font-size:0.6rem;color:var(--green-text);letter-spacing:0.14em;text-transform:uppercase;margin:6px 0 12px;">Methods used</div>
+    <div style="font-family:var(--font-mono);font-size: 0.75rem;color:var(--green-text);letter-spacing:0.14em;text-transform:uppercase;margin:6px 0 12px;">Methods used</div>
     <div class="data-table-wrap">
       <table class="data-table">
         <thead><tr><th>Technique</th><th>What it does</th></tr></thead>
@@ -127,7 +127,7 @@
         </tbody>
       </table>
     </div>
-    <div style="font-family:var(--font-mono);font-size:0.6rem;color:var(--gold);letter-spacing:0.14em;text-transform:uppercase;margin:22px 0 12px;">What it does not do</div>
+    <div style="font-family:var(--font-mono);font-size: 0.75rem;color:var(--gold);letter-spacing:0.14em;text-transform:uppercase;margin:22px 0 12px;">What it does not do</div>
     <ul style="font-family:var(--font-body);font-size:0.84rem;color:var(--slate);line-height:1.7;padding-left:20px;margin:0;">
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">Not real-time.</strong> An automated daily pipeline pulls from published CBN/NBS/World Bank reports and sources, but each source only publishes on its own schedule (daily, monthly, quarterly), so figures can lag the present by days to months depending on the series.</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">No seasonal adjustment.</strong> Monthly and quarterly series are shown exactly as reported, not deseasonalised.</li>
@@ -146,7 +146,7 @@
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">Statistical validation.</strong> The correlation significance p-value and the scale-aware value formatter were unit-tested against known reference cases, and the analytics engine was exercised against awkward edge cases (daily, negative-valued, sparse, count and short-coverage series) to confirm correct output with no crashes.</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">Data-truthfulness audit.</strong> Every chart's figures, ranges and units were cross-checked against the stored data. This found and fixed real defects — a data-censoring routine, unit mislabels, a mistitled "inverse" relationship (actually a weak positive one), and a sector chart that compared different years.</li>
       <li style="margin-bottom:9px;"><strong style="color:var(--white);">Functional &amp; visual verification.</strong> Every page was loaded against live data and screenshotted to confirm charts, filters, comparisons, sorting and downloads work across screen widths.</li>
-      <li style="margin-bottom:9px;"><strong style="color:var(--white);">Accessibility.</strong> Colour contrast verified against WCAG 2.1 AA (≥ 4.5:1) using Lighthouse audits.</li>
+      <li style="margin-bottom:9px;"><strong style="color:var(--white);">Accessibility.</strong> Colour choices are designed to meet WCAG 2.1 AA contrast guidance (≥ 4.5:1 for body text); not independently re-verified after every subsequent change.</li>
       <li style="margin-bottom:0;"><strong style="color:var(--white);">API testing.</strong> Endpoints exercised through the browser, the Swagger UI at <span style="font-family:var(--font-mono);">/docs</span>, and <span style="font-family:var(--font-mono);">curl</span>.</li>
     </ul>
   </div>

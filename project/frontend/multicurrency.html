@@ -172,7 +172,7 @@ async function load(){
   }
   const order=['usd','gbp','eur','cny','chf','zar','aed','sar','sdr','cfa','waua'];
   const tbody=document.getElementById('rates-tbody');
-  for(const c of order){const rates=allData[c];if(!rates)continue;const b=rates.buying?.slice(-1)[0];const n=rates.central?.slice(-1)[0];const s=rates.selling?.slice(-1)[0];const fv=v=>v!=null?Number(v).toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2}):'-';tbody.innerHTML+=`<tr><td><strong>${c.toUpperCase()}</strong>&nbsp;<span style="color:var(--slate);font-size:11px">${CURRENCY_NAMES[c]||''}</span></td><td class="num">${fv(b?.value)}</td><td class="num"><strong>${fv(n?.value)}</strong></td><td class="num">${fv(s?.value)}</td></tr>`;}
+  for(const c of order){const rates=allData[c];if(!rates)continue;const b=rates.buying?.slice(-1)[0];const n=rates.central?.slice(-1)[0];const s=rates.selling?.slice(-1)[0];const fv=v=>v!=null?Number(v).toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2}):'-';tbody.innerHTML+=`<tr><td><strong>${c.toUpperCase()}</strong>&nbsp;<span style="color:var(--slate);font-size: 12px">${CURRENCY_NAMES[c]||''}</span></td><td class="num">${fv(b?.value)}</td><td class="num"><strong>${fv(n?.value)}</strong></td><td class="num">${fv(s?.value)}</td></tr>`;}
   document.getElementById('loading-table').style.display='none';document.getElementById('rates-table').style.display='table';
   attachSortableTable(document.getElementById('rates-table'));
   drawTrendChart();

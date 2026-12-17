@@ -60,7 +60,7 @@
 </div></section>
 <main class="page-content"><div class="container">
   <div class="chart-card reveal" id="ask-card">
-    <div class="chart-card-title">Ask the Data <span style="font-size:0.6em;color:var(--gold);vertical-align:middle;border:1px solid var(--gold);border-radius:10px;padding:2px 8px;margin-left:8px;">AI</span></div>
+    <div class="chart-card-title">Ask the Data <span style="font-size:12px;color:var(--gold);vertical-align:middle;border:1px solid var(--gold);border-radius:10px;padding:2px 8px;margin-left:8px;">AI</span></div>
     <p class="chart-context">Ask a plain-language question about Nigeria's economy. The assistant answers <strong>only</strong> from real figures it retrieves from the platform, and cites the indicator and date for every number. It will tell you when the data can't answer — it never invents figures.</p>
     <div class="ask-row" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
       <input id="ask-input" type="text" class="sector-filter-input" style="flex:1;min-width:260px;" placeholder="e.g. How has inflation changed over the past year?" maxlength="500">
@@ -87,9 +87,9 @@
     <div class="chart-card-title">Lead / Lag Explorer</div>
     <p class="chart-context">Does one indicator move <em>before</em> another? Pick two series and the tool correlates them at every monthly shift, finding the lag with the strongest relationship. A positive lag means the first series (X) leads the second (Y). This is association, not proof of causation.</p>
     <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;">
-      <div><label style="display:block;font-size:0.7rem;color:var(--slate);margin-bottom:4px;">Leading (X)</label><select id="ll-x" class="sector-filter-input" style="max-width:260px;"></select></div>
-      <div><label style="display:block;font-size:0.7rem;color:var(--slate);margin-bottom:4px;">Lagging (Y)</label><select id="ll-y" class="sector-filter-input" style="max-width:260px;"></select></div>
-      <div><label style="display:block;font-size:0.7rem;color:var(--slate);margin-bottom:4px;">Max lag</label><select id="ll-lag" class="sector-filter-input" style="max-width:110px;"><option>6</option><option selected>12</option><option>18</option><option>24</option></select></div>
+      <div><label style="display:block;font-size: 0.75rem;color:var(--slate);margin-bottom:4px;">Leading (X)</label><select id="ll-x" class="sector-filter-input" style="max-width:260px;"></select></div>
+      <div><label style="display:block;font-size: 0.75rem;color:var(--slate);margin-bottom:4px;">Lagging (Y)</label><select id="ll-y" class="sector-filter-input" style="max-width:260px;"></select></div>
+      <div><label style="display:block;font-size: 0.75rem;color:var(--slate);margin-bottom:4px;">Max lag</label><select id="ll-lag" class="sector-filter-input" style="max-width:110px;"><option>6</option><option selected>12</option><option>18</option><option>24</option></select></div>
       <button id="ll-run" class="btn-try" style="border:none;cursor:pointer;">Analyze →</button>
     </div>
     <div id="ll-verdict" class="insight-card" style="display:none;margin:0 0 16px;"></div>
@@ -175,7 +175,7 @@ function renderPearson(inf, fx) {
   const rColor=rAbs>0.8?'#e05252':rAbs>0.5?'#F4A017':'#008751';
   const move=r>0.3?'tended to rise and fall together':(r<-0.3?'tended to move in opposite directions':'showed little consistent co-movement');
   const sig=npeSig(r,paired.length);
-  document.getElementById('pearson-result').innerHTML=`<div style="display:flex;align-items:flex-start;gap:2rem;flex-wrap:wrap;padding:16px 0"><div><div style="font-family:var(--font-mono);font-size:3rem;font-weight:800;color:${rColor};letter-spacing:-2px;line-height:1">${rStr}</div><div style="font-family:var(--font-mono);font-size:0.6rem;color:var(--slate);text-transform:uppercase;letter-spacing:.1em;margin-top:.3rem">Pearson r</div></div><div style="flex:1;min-width:220px"><div style="font-family:var(--font-display);font-size:1.1rem;color:var(--white);margin-bottom:.5rem">${strength} ${direction} Correlation</div><p style="font-family:var(--font-body);font-size:0.82rem;color:var(--slate);line-height:1.7">Based on <strong style="color:var(--white)">${paired.length}</strong> paired monthly observations, r = <strong style="color:${rColor}">${rStr}</strong> (R² = ${sig.r2.toFixed(3)}, ${(sig.r2*100).toFixed(0)}% of variance; ${sig.significant?'statistically significant':'<strong style="color:var(--gold)">not significant</strong>'} at ${sig.label}). Over this period inflation and the Naira/USD rate ${move}. The June 2023 FX unification reform is widely seen as a common driver of both — though correlation alone does not establish causation.</p></div></div>`;
+  document.getElementById('pearson-result').innerHTML=`<div style="display:flex;align-items:flex-start;gap:2rem;flex-wrap:wrap;padding:16px 0"><div><div style="font-family:var(--font-mono);font-size:3rem;font-weight:800;color:${rColor};letter-spacing:-2px;line-height:1">${rStr}</div><div style="font-family:var(--font-mono);font-size: 0.75rem;color:var(--slate);text-transform:uppercase;letter-spacing:.1em;margin-top:.3rem">Pearson r</div></div><div style="flex:1;min-width:220px"><div style="font-family:var(--font-display);font-size:1.1rem;color:var(--white);margin-bottom:.5rem">${strength} ${direction} Correlation</div><p style="font-family:var(--font-body);font-size:0.82rem;color:var(--slate);line-height:1.7">Based on <strong style="color:var(--white)">${paired.length}</strong> paired monthly observations, r = <strong style="color:${rColor}">${rStr}</strong> (R² = ${sig.r2.toFixed(3)}, ${(sig.r2*100).toFixed(0)}% of variance; ${sig.significant?'statistically significant':'<strong style="color:var(--gold)">not significant</strong>'} at ${sig.label}). Over this period inflation and the Naira/USD rate ${move}. The June 2023 FX unification reform is widely seen as a common driver of both — though correlation alone does not establish causation.</p></div></div>`;
 }
 const SECTOR_LABELS={agriculture:'Agriculture',industry:'Industry',services:'Services',manufacturing:'Manufacturing',miningAndQuarrying:'Mining & Quarrying',construction:'Construction',trade:'Trade',financeAndInsurance:'Finance & Insurance',informationAndCommunication:'ICT'};
 function annualMeans(series){
@@ -438,7 +438,7 @@ async function runLeadLag(){
   else if(cc.relationship==='y_leads_x') verdict=`<strong>${llEsc(yn)}</strong> appears to lead <strong>${llEsc(xn)}</strong> by <strong>${absL}</strong> period(s)${gapLabel} (r = ${b.r.toFixed(3)}).`;
   else verdict=`<strong>${llEsc(xn)}</strong> and <strong>${llEsc(yn)}</strong> move together with no lead detected (r = ${b.r.toFixed(3)}).`;
   const v=document.getElementById('ll-verdict'); v.style.display='block';
-  v.innerHTML=`<div class="insight-label">Strongest relationship at lag ${b.lag}</div><p>${verdict}</p><p style="font-size:0.72rem;color:var(--slate);margin-top:6px;">Based on ${common.length} overlapping observations. Correlates raw levels, which can show a strong apparent lead/lag that's really just both series sharing a long-run trend. Correlation is not causation.</p>`;
+  v.innerHTML=`<div class="insight-label">Strongest relationship at lag ${b.lag}</div><p>${verdict}</p><p style="font-size: 0.75rem;color:var(--slate);margin-top:6px;">Based on ${common.length} overlapping observations. Correlates raw levels, which can show a strong apparent lead/lag that's really just both series sharing a long-run trend. Correlation is not causation.</p>`;
   load.style.display='none';
   const cv=document.getElementById('ll-chart'); cv.style.display='block';
   if(llChart)llChart.destroy();
@@ -503,9 +503,9 @@ async function askQuestion(q){
     if(res.status===503){askRender('<div class="insight-card" style="margin:0;"><div class="insight-label">AI not enabled yet</div><p>The Ask assistant needs an API key set on the server. Everything else on this page works without it — try “Analyze Any Indicator” below.</p></div>');return;}
     if(!res.ok){let detail='';try{detail=(await res.json()).detail||'';}catch(e){}askRender('<p style="color:#e05252;font-family:var(--font-mono);font-size:0.8rem;">Request failed ('+res.status+')'+(detail?': '+askEsc(detail):'. Please retry in a moment.')+'</p>');return;}
     const j=await res.json();
-    const pill=(name,v)=>`<span style="display:inline-block;background:rgba(0,163,98,0.12);border:1px solid rgba(0,163,98,0.3);border-radius:12px;padding:2px 10px;margin:2px;font-size:0.72rem;color:var(--green-text);">${askEsc(name)}: ${v}</span>`;
+    const pill=(name,v)=>`<span style="display:inline-block;background:rgba(0,163,98,0.12);border:1px solid rgba(0,163,98,0.3);border-radius:12px;padding:2px 10px;margin:2px;font-size: 0.75rem;color:var(--green-text);">${askEsc(name)}: ${v}</span>`;
     const used=Object.entries((j.data_used&&j.data_used.indicators)||{}).map(([k,v])=>pill(v.name||k, v.latest?askEsc(String(v.latest.value))+' ('+askEsc(v.latest.obs_date)+')':'—')).join(' ');
-    askRender('<div class="insight-card" style="margin:0;"><div class="insight-label">Answer</div><p style="white-space:pre-wrap;line-height:1.6;">'+askEsc(j.answer)+'</p>'+(used?'<div style="margin-top:12px;font-size:0.72rem;color:var(--slate);">Grounded in: '+used+'</div>':'')+'<div style="margin-top:8px;font-size:0.68rem;color:var(--slate);">Model: '+askEsc(j.model||'—')+'</div></div>');
+    askRender('<div class="insight-card" style="margin:0;"><div class="insight-label">Answer</div><p style="white-space:pre-wrap;line-height:1.6;">'+askEsc(j.answer)+'</p>'+(used?'<div style="margin-top:12px;font-size: 0.75rem;color:var(--slate);">Grounded in: '+used+'</div>':'')+'<div style="margin-top:8px;font-size: 0.75rem;color:var(--slate);">Model: '+askEsc(j.model||'—')+'</div></div>');
   }catch(e){askRender('<p style="color:#e05252;font-family:var(--font-mono);font-size:0.8rem;">Could not reach the API. Check your connection and retry.</p>');}
   finally{btn.disabled=false;}
 }

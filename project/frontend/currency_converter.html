@@ -64,22 +64,22 @@
     <div id="conv-tool" style="display:none;">
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px;">
         <div style="flex:1;min-width:160px;">
-          <label style="display:block;font-family:var(--font-mono);font-size:0.7rem;color:var(--slate);margin-bottom:6px;">Amount</label>
+          <label style="display:block;font-family:var(--font-mono);font-size: 0.75rem;color:var(--slate);margin-bottom:6px;">Amount</label>
           <input id="conv-amount" type="number" value="1000" min="0" step="any" style="width:100%;background:var(--black-2);color:var(--white);border:1px solid rgba(245,240,232,0.15);border-radius:6px;padding:10px 14px;font-family:var(--font-mono);font-size:1rem;">
         </div>
         <div style="flex:1;min-width:160px;">
-          <label style="display:block;font-family:var(--font-mono);font-size:0.7rem;color:var(--slate);margin-bottom:6px;">From</label>
+          <label style="display:block;font-family:var(--font-mono);font-size: 0.75rem;color:var(--slate);margin-bottom:6px;">From</label>
           <select id="conv-from" style="width:100%;background:var(--black-2);color:var(--white);border:1px solid rgba(245,240,232,0.15);border-radius:6px;padding:10px 14px;font-family:var(--font-mono);font-size:0.9rem;cursor:pointer;"></select>
         </div>
         <button id="conv-swap" class="btn-chart-reset" type="button" style="margin-bottom:1px;">⇄ Swap</button>
         <div style="flex:1;min-width:160px;">
-          <label style="display:block;font-family:var(--font-mono);font-size:0.7rem;color:var(--slate);margin-bottom:6px;">To</label>
+          <label style="display:block;font-family:var(--font-mono);font-size: 0.75rem;color:var(--slate);margin-bottom:6px;">To</label>
           <select id="conv-to" style="width:100%;background:var(--black-2);color:var(--white);border:1px solid rgba(245,240,232,0.15);border-radius:6px;padding:10px 14px;font-family:var(--font-mono);font-size:0.9rem;cursor:pointer;"></select>
         </div>
       </div>
       <div style="margin-top:20px;padding:20px;background:rgba(0,135,81,0.06);border-left:3px solid var(--green);border-radius:6px;">
         <div id="conv-result" style="font-family:var(--font-mono);font-size:1.4rem;color:var(--white);font-weight:500;">—</div>
-        <div id="conv-detail" style="font-family:var(--font-mono);font-size:0.72rem;color:var(--slate);margin-top:8px;">—</div>
+        <div id="conv-detail" style="font-family:var(--font-mono);font-size: 0.75rem;color:var(--slate);margin-top:8px;">—</div>
       </div>
     </div>
     <div class="source-note">Rates: CBN Official Exchange Rates · Indicative only, not a transactable quote</div>
@@ -182,7 +182,7 @@ async function load(){
     const dates=[r.buying?.obs_date,r.central?.obs_date,r.selling?.obs_date].filter(Boolean);
     const mismatched=dates.length>1&&!dates.every(d=>d===dates[0]);
     const asOf=mismatched?`<span style="color:var(--gold);" title="Buying/central/selling are not all from the same date -- CBN did not publish all three on the same day for this currency's latest data.">⚠ dates differ</span>`:(r.central?fmt(r.central.obs_date):'-');
-    tbody.innerHTML+=`<tr><td><strong>${c.toUpperCase()}</strong>&nbsp;<span style="color:var(--slate);font-size:11px">${CURRENCY_NAMES[c]||''}</span></td><td class="num">${fv(r.buying?.value)}</td><td class="num"><strong>${fv(r.central?.value)}</strong></td><td class="num">${fv(r.selling?.value)}</td><td>${asOf}</td></tr>`;
+    tbody.innerHTML+=`<tr><td><strong>${c.toUpperCase()}</strong>&nbsp;<span style="color:var(--slate);font-size: 12px">${CURRENCY_NAMES[c]||''}</span></td><td class="num">${fv(r.buying?.value)}</td><td class="num"><strong>${fv(r.central?.value)}</strong></td><td class="num">${fv(r.selling?.value)}</td><td>${asOf}</td></tr>`;
   }
   document.getElementById('loading-table').style.display='none';document.getElementById('rates-table').style.display='table';
   attachSortableTable(document.getElementById('rates-table'));
