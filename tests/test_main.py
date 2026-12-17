@@ -3194,6 +3194,68 @@ def test_currency_rate_indicators_say_naira_per_code_not_bare_ngn():
     assert "NGN" != main.INDICATORS["aed_buying"]["unit"]
 
 
+def test_previously_missing_live_indicators_are_now_in_the_allowlist():
+    """Regression for #111: these 50 ids were live in the DB (confirmed via
+    a direct `SELECT id FROM indicators` snapshot taken 2026-12-17) but
+    absent from INDICATORS, which main.py's analytics/export endpoints use
+    as a hard `indicator_id not in INDICATORS` allowlist gate -- so each one
+    was unreachable through those endpoints despite being correct, live
+    data. Frequencies here are the ones empirically derived from each id's
+    own observation spacing at that time (or "irregular"/"unknown" where
+    the data was too sparse/absent to claim a real cadence)."""
+    expected_frequency = {
+        "eur_rate": "irregular", "gbp_rate": "irregular", "fx_reserves_gross": "unknown",
+        "gdp_metalOres": "annual",
+        "inflation_avg": "monthly", "inflation_core": "monthly", "inflation_core_avg": "monthly",
+        "inflation_core_energy": "monthly", "inflation_core_energy_avg": "monthly",
+        "inflation_food": "monthly", "inflation_food_avg": "monthly",
+    }
+    camel_case_gdp_sectors = [
+        "gdp_accommodationAndFoodServices", "gdp_airTransport", "gdp_artsEntertainmentAndRecreation",
+        "gdp_basicMetalIronAndSteel", "gdp_broadcasting", "gdp_cement",
+        "gdp_chemicalAndPharmaceuticalProducts", "gdp_coalMining", "gdp_cropProduction",
+        "gdp_crudePetroleumAndNaturalGas", "gdp_electricalAndElectronics",
+        "gdp_electricityGasSteamAndAirCon", "gdp_financeAndInsurance", "gdp_fishing",
+        "gdp_foodBeverageAndTobacco", "gdp_forestry", "gdp_gdPatCurrentMarketPrices",
+        "gdp_informationAndCommunication", "gdp_livestock", "gdp_metalOres",
+        "gdp_miningAndQuarrying", "gdp_motionPicturesSoundRecordingAndMusicProduction",
+        "gdp_motorVehiclesAndAssembly", "gdp_netTaxesOnProducts", "gdp_nonMetallicProducts",
+        "gdp_oilRefining", "gdp_otherManufacturing", "gdp_plasticAndRubberProducts",
+        "gdp_postAndCourierServices", "gdp_publishing", "gdp_pulpPaperAndPaperProducts",
+        "gdp_quarryingAndOtherMinerals", "gdp_railTransportAndPipelines", "gdp_roadTransport",
+        "gdp_textileApparelAndFootwear", "gdp_transportServices", "gdp_transportationAndStorage",
+        "gdp_waterSupplySewageWaste", "gdp_waterTransport", "gdp_woodAndWoodProducts",
+    ]
+    all_ids = set(expected_frequency) | set(camel_case_gdp_sectors)
+    assert len(all_ids) == 50, "fixture drifted from the 50 ids actually added"
+    for iid in all_ids:
+        assert iid in main.INDICATORS, iid
+        assert main.INDICATORS[iid].get("frequency"), iid
+        if iid in expected_frequency:
+            assert main.INDICATORS[iid]["frequency"] == expected_frequency[iid], iid
+        elif iid != "gdp_metalOres":  # only annual outlier among the camelCase sectors
+            assert main.INDICATORS[iid]["frequency"] == "quarterly", iid
+
+
+def test_legacy_duplicate_and_unlicensed_indicators_stay_out_of_the_allowlist():
+    """Regression guard for the flip side of #111: these ids are live in
+    the DB too, but were deliberately NOT added to INDICATORS alongside the
+    50 above, for reasons that are easy to accidentally undo in a future
+    cleanup pass if they're not pinned by a test:
+      - fmdq_nibor_*: audit #92 licensing exclusion.
+      - currency_circulation: cbn_macro_indicators.py's own comment
+        documents this as an exact duplicate of currency_circulation_full.
+      - nfem_rate/nfem_no_deals/nfem_turnover/nfem_interbank_deals:
+        cbn_nfem.py's FIELD_MAP shows the live collector no longer writes
+        to these ids -- frozen duplicates of ids already registered."""
+    for iid in (
+        "fmdq_nibor_1m", "fmdq_nibor_3m", "fmdq_nibor_6m", "fmdq_nibor_on",
+        "currency_circulation",
+        "nfem_rate", "nfem_no_deals", "nfem_turnover", "nfem_interbank_deals",
+    ):
+        assert iid not in main.INDICATORS, iid
+
+
 def test_observation_in_rejects_nan():
     with pytest.raises(ValidationError):
         main.ObservationIn(indicator_id="inflation", obs_date=date(2025, 1, 1), value=float("nan"))
