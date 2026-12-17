@@ -2361,6 +2361,31 @@ def test_collector_runner_flags_nfem_ordering_violations_without_rejecting_rows(
     assert "[ordering] mock_nfem: 1 date(s)" in out
 
 
+def test_collector_runner_flags_currency_ordering_violations_too(tmp_path, capsys):
+    """Audit #116: ruled out as a parsing defect in cbn_exchange_rates.py
+    (CBN's own raw API response already contains these magnitude errors
+    verbatim) -- so, like NFEM, it's a real data-quality issue to flag for
+    review, not something this project can fix without CBN's primary
+    source for each date. usd_buying/usd_central/usd_selling is one of the
+    13 currency triplets wired into runner.run()'s ORDERING_TRIPLETS."""
+    from collectors import runner
+    from collectors.base import Connector
+
+    class _Mock(Connector):
+        name = "mock_usd"
+        source_label = "Mock"
+        def fetch(self, start_year=2015):
+            yield {"indicator_id": "usd_buying", "obs_date": "2003-12-09", "value": 136.3, "source": "Mock"}
+            yield {"indicator_id": "usd_central", "obs_date": "2003-12-09", "value": 1376.8, "source": "Mock"}
+            yield {"indicator_id": "usd_selling", "obs_date": "2003-12-09", "value": 137.3, "source": "Mock"}
+
+    summary = runner.run(connectors=[_Mock()], out_dir=str(tmp_path), write_db=False, stamp="ordering_ccy")
+    assert summary["ordering_issues"] == 1
+    assert summary["rows"] == 3
+    out = capsys.readouterr().out
+    assert "[ordering] mock_usd: 1 date(s) break usd_buying <= usd_central <= usd_selling" in out
+
+
 def test_upsert_raises_loudly_when_write_requested_but_service_key_missing(monkeypatch):
     """Regression for a real incident: a missing SUPABASE_SERVICE_KEY repo
     secret let the scheduled collector report "success" for ~2 weeks while

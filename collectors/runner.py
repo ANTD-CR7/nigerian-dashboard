@@ -88,15 +88,20 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
     all_ordering_issues = []
     units = {iid: meta.get("unit") for iid, meta in INDICATORS.items()}
 
-    # Audit #117: a same-date cross-series relationship (low <= close <= high)
-    # that validate_batch can't see, since it only checks one indicator_id's
-    # own history. #116's buying/central/selling triplets aren't checked here
-    # yet -- live data showed that class is dominated by a likely decimal/
-    # magnitude parsing defect (power-of-10 errors), a different bug from a
-    # simple ordering violation, tracked separately.
+    # Audit #117/#116: a same-date cross-series relationship (low <= mid <=
+    # high) that validate_batch can't see, since it only checks one
+    # indicator_id's own history. The #116 currency triplets were initially
+    # suspected to be a parsing defect (power-of-10 errors) rather than a
+    # simple ordering issue -- investigated and ruled out: CBN's own raw API
+    # response already contains these magnitude errors verbatim (confirmed
+    # live, no comma/decimal corruption in this collector's parsing), so
+    # there's nothing to fix in cbn_exchange_rates.py. They're real,
+    # already-live data-quality issues this flags for review, same as NFEM.
+    _CCY_CODES = ("aed", "cfa", "chf", "cny", "dkk", "eur", "gbp", "jpy",
+                  "sar", "sdr", "usd", "waua", "zar")
     ORDERING_TRIPLETS = [
         ("nfem_lowest", "nfem_closing", "nfem_highest"),
-    ]
+    ] + [(f"{ccy}_buying", f"{ccy}_central", f"{ccy}_selling") for ccy in _CCY_CODES]
 
     for c in connectors:
         # One failing connector (e.g. a broken scraper) must not abort the whole
