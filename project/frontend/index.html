@@ -385,7 +385,7 @@
   <div style="max-width:1280px;margin:0 auto;">
     <div class="section-label reveal">The Headline Story</div>
     <h2 class="section-title reveal" style="margin-bottom:12px;">When the Naira fell, inflation followed</h2>
-    <p class="pearson-subtitle reveal">After the June 2023 FX reform, the Naira and consumer prices climbed almost in lockstep — a Pearson correlation of <strong>r = 0.96</strong> across 2023–2024 (a still-strong 0.70 over the full 2020–2026 period).</p>
+    <p class="pearson-subtitle reveal">After the June 2023 FX reform, the Naira and consumer prices climbed almost in lockstep — a Pearson correlation of <strong>r = 0.96</strong> across 2023–2024 (a still-strong 0.70 over the full 2020–<span class="npe-end-year">2026</span> period).</p>
     <div class="chart-card reveal">
       <div class="chart-card-title">Two stories, one timeline — 2020 to <span class="npe-end-year">2026</span></div>
       <p class="chart-context">Shown as two aligned panels, each on its own scale — deliberately <em>not</em> forced onto one shared axis, which would distort the comparison. Read them top to bottom: as the Naira weakened (lower panel), inflation rose (upper panel).</p>
@@ -787,7 +787,7 @@ async function loadData(start = '2020-01-01', end = npeTodayISO()) {
       document.querySelector('.pearson-subtitle').innerHTML =
         'After the June 2023 FX reform, the Naira and consumer prices climbed almost in lockstep — a Pearson correlation of <strong>r = ' +
         rReform.toFixed(2) + '</strong> across 2023–2024 (a ' + fullStrength + ' ' +
-        rFull.toFixed(2) + ' over the full 2020–2026 period).';
+        rFull.toFixed(2) + ' over the full 2020–' + new Date().getFullYear() + ' period).';
     }
   })();
   window.chartInfPanel = panelChart('chart-infpanel', 'loading-infp', inf, '#F4A017', 'rgba(244,160,23,0.12)', v => v.toFixed(1) + '%', '%');
