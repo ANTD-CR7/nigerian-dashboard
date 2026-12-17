@@ -269,6 +269,23 @@ def _cache_put(key, data):
     _CACHE[key] = (time.time(), data)
 
 
+def _cached_holt_winters(values, m: int, periods: int, ci: float = 0.95):
+    """Audit #8: holt_winters() grid-searches 9 alpha/beta values (and 9
+    gamma values when seasonal) = up to 729 combinations, re-run from
+    scratch on every /forecast and /analytics call even for the exact same
+    series/params within the existing 5-minute TTL window that fetch()
+    already benefits from. Key on the actual inputs (not the query's
+    start/end/indicator_id) so this is correct regardless of how two
+    different requests arrived at the same values/m/periods/ci."""
+    key = ("hw", tuple(values), m, periods, round(ci, 6))
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
+    result = forecasting.holt_winters(values, m, periods, ci=ci)
+    _cache_put(key, result)
+    return result
+
+
 _PAGE_SIZE = 1000
 
 
@@ -605,7 +622,7 @@ def analytics_for(indicator_id: str, start: str, end: str | None, periods: int):
                                     "irregular MPC meeting dates, not on a fixed time interval.")
     else:
         m = forecasting.season_length_for(meta["frequency"])
-        hw = forecasting.holt_winters(values, m, periods)
+        hw = _cached_holt_winters(values, m, periods)
         for entry in hw["forecast"]:
             projected_date = add_periods(latest_date, meta["frequency"], entry["step"])
             forecast.append({
@@ -999,7 +1016,7 @@ def get_forecast(
                                                       "time interval.")
     last_date = datetime.strptime(rows[-1]["obs_date"], "%Y-%m-%d").date()
     m = forecasting.season_length_for(meta["frequency"])
-    hw = forecasting.holt_winters(values, m, periods, ci=confidence)
+    hw = _cached_holt_winters(values, m, periods, ci=confidence)
     for entry in hw["forecast"]:
         entry["obs_date"] = add_periods(last_date, meta["frequency"], entry["step"]).isoformat()
 
