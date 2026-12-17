@@ -528,4 +528,93 @@ INDICATORS = {
     # from a 5-metric pilot to these 2).
     "budgetoffice_revenue_actual": {"name": "FGN Revenue (Actual, Quarterly)", "unit": "Naira Billions", "source": "Budget Office", "frequency": "quarterly", "period_months": 3},
     "budgetoffice_fiscal_deficit_actual": {"name": "FGN Fiscal Deficit (Actual, Quarterly)", "unit": "Naira Billions", "source": "Budget Office", "frequency": "quarterly", "period_months": 3},
+
+    # Audit #111: these 50 ids are live in the DB (correct data, already
+    # reachable via raw Supabase queries and the dashboard) but were absent
+    # from this dict -- and main.py's analytics/export endpoints use
+    # `indicator_id not in INDICATORS` as a hard allowlist, so they were
+    # unreachable through those endpoints specifically. name/unit/source
+    # below are copied verbatim from the live `indicators` table (ground
+    # truth); frequency/period_months are derived empirically from each
+    # id's own `observations` date spacing (the live DB has no frequency
+    # column of its own -- a migration to add one is still pending).
+    #
+    # NOT included here, on purpose, after checking each one individually:
+    #   - fmdq_nibor_1m/3m/6m/on: audit #92 licensing exclusion (FMDQ
+    #     requires a redistribution licence this project doesn't have;
+    #     main.py and runner.py already deliberately omit these).
+    #   - currency_circulation: cbn_macro_indicators.py's own comment
+    #     already documents this as an exact duplicate of the active
+    #     "currency_circulation_full" indicator.
+    #   - nfem_rate, nfem_no_deals, nfem_turnover, nfem_interbank_deals:
+    #     cbn_nfem.py's FIELD_MAP shows the live connector no longer writes
+    #     to these ids -- all 4 are frozen legacy duplicates of indicators
+    #     already registered (nfem_closing/simple_avg/weighted_avg,
+    #     nfem_deals_count, nfem_total_turnover respectively). Registering
+    #     stale duplicates alongside their active replacements would
+    #     reintroduce the #113-style dual-scheme confusion this dict
+    #     otherwise avoids.
+    #
+    # Flagged, not guessed:
+    #   - eur_rate/gbp_rate have no active collector (grepped) and only a
+    #     handful of irregularly-spaced historical points -- "irregular",
+    #     not a real cadence claim.
+    #   - fx_reserves_gross has zero rows in `observations` today -- gets
+    #     "unknown" rather than an invented frequency.
+    #   - gdp_chemicalAndPharmaceuticalProducts/financeAndInsurance/
+    #     netTaxesOnProducts/postAndCourierServices/pulpPaperAndPaperProducts/
+    #     transportServices also have zero rows; "quarterly"/3 here is
+    #     inferred from every other gdp_* sibling id's own established
+    #     convention in this file, not from these ids' own (nonexistent)
+    #     data.
+    "eur_rate": {"name": "EUR/NGN Exchange Rate", "unit": "NGN per EUR", "source": "CBN", "frequency": "irregular", "period_months": 1},
+    "fx_reserves_gross": {"name": "FX Reserves - Gross Daily", "unit": "USD", "source": "CBN", "frequency": "unknown", "period_months": 1},
+    "gbp_rate": {"name": "GBP/NGN Exchange Rate", "unit": "NGN per GBP", "source": "CBN", "frequency": "irregular", "period_months": 1},
+    "gdp_accommodationAndFoodServices": {"name": "Real GDP - accommodation And Food Services", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_airTransport": {"name": "Real GDP - air Transport", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_artsEntertainmentAndRecreation": {"name": "Real GDP - arts Entertainment And Recreation", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_basicMetalIronAndSteel": {"name": "Real GDP - basic Metal Iron And Steel", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_broadcasting": {"name": "Real GDP - broadcasting", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_cement": {"name": "Real GDP - cement", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_chemicalAndPharmaceuticalProducts": {"name": "Real GDP - chemical And Pharmaceutical Products", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_coalMining": {"name": "Real GDP - coal Mining", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_cropProduction": {"name": "Real GDP - crop Production", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_crudePetroleumAndNaturalGas": {"name": "Real GDP - crude Petroleum And Natural Gas", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_electricalAndElectronics": {"name": "Real GDP - electrical And Electronics", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_electricityGasSteamAndAirCon": {"name": "Real GDP - electricity Gas Steam And Air Con", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_financeAndInsurance": {"name": "Real GDP - finance And Insurance", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_fishing": {"name": "Real GDP - fishing", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_foodBeverageAndTobacco": {"name": "Real GDP - food Beverage And Tobacco", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_forestry": {"name": "Real GDP - forestry", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_gdPatCurrentMarketPrices": {"name": "Real GDP - gd Pat Current Market Prices", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_informationAndCommunication": {"name": "Real GDP - information And Communication", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_livestock": {"name": "Real GDP - livestock", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_metalOres": {"name": "Real GDP - metal Ores", "unit": "NGN Billions", "source": "NBS", "frequency": "annual", "period_months": 12},
+    "gdp_miningAndQuarrying": {"name": "Real GDP - mining And Quarrying", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_motionPicturesSoundRecordingAndMusicProduction": {"name": "Real GDP - motion Pictures Sound Recording And Music Production", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_motorVehiclesAndAssembly": {"name": "Real GDP - motor Vehicles And Assembly", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_netTaxesOnProducts": {"name": "Real GDP - net Taxes On Products", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_nonMetallicProducts": {"name": "Real GDP - non Metallic Products", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_oilRefining": {"name": "Real GDP - oil Refining", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_otherManufacturing": {"name": "Real GDP - other Manufacturing", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_plasticAndRubberProducts": {"name": "Real GDP - plastic And Rubber Products", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_postAndCourierServices": {"name": "Real GDP - post And Courier Services", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_publishing": {"name": "Real GDP - publishing", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_pulpPaperAndPaperProducts": {"name": "Real GDP - pulp Paper And Paper Products", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_quarryingAndOtherMinerals": {"name": "Real GDP - quarrying And Other Minerals", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_railTransportAndPipelines": {"name": "Real GDP - rail Transport And Pipelines", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_roadTransport": {"name": "Real GDP - road Transport", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_textileApparelAndFootwear": {"name": "Real GDP - textile Apparel And Footwear", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_transportServices": {"name": "Real GDP - transport Services", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_transportationAndStorage": {"name": "Real GDP - transportation And Storage", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_waterSupplySewageWaste": {"name": "Real GDP - water Supply Sewage Waste", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_waterTransport": {"name": "Real GDP - water Transport", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "gdp_woodAndWoodProducts": {"name": "Real GDP - wood And Wood Products", "unit": "NGN Billions", "source": "NBS", "frequency": "quarterly", "period_months": 3},
+    "inflation_avg": {"name": "Headline Inflation 12-Month Average", "unit": "%", "source": "NBS", "frequency": "monthly", "period_months": 1},
+    "inflation_core": {"name": "Core Inflation Year-on-Year", "unit": "%", "source": "NBS", "frequency": "monthly", "period_months": 1},
+    "inflation_core_avg": {"name": "Core Inflation 12-Month Average", "unit": "%", "source": "NBS", "frequency": "monthly", "period_months": 1},
+    "inflation_core_energy": {"name": "Core Inflation Excl Energy Year-on-Year", "unit": "%", "source": "NBS", "frequency": "monthly", "period_months": 1},
+    "inflation_core_energy_avg": {"name": "Core Inflation Excl Energy 12-Month Average", "unit": "%", "source": "NBS", "frequency": "monthly", "period_months": 1},
+    "inflation_food": {"name": "Food Inflation Year-on-Year", "unit": "%", "source": "NBS", "frequency": "monthly", "period_months": 1},
+    "inflation_food_avg": {"name": "Food Inflation 12-Month Average", "unit": "%", "source": "NBS", "frequency": "monthly", "period_months": 1},
 }
