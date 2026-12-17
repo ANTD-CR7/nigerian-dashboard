@@ -85,7 +85,18 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
     all_flagged = []
     all_rejected = []
     written = 0
+    all_ordering_issues = []
     units = {iid: meta.get("unit") for iid, meta in INDICATORS.items()}
+
+    # Audit #117: a same-date cross-series relationship (low <= close <= high)
+    # that validate_batch can't see, since it only checks one indicator_id's
+    # own history. #116's buying/central/selling triplets aren't checked here
+    # yet -- live data showed that class is dominated by a likely decimal/
+    # magnitude parsing defect (power-of-10 errors), a different bug from a
+    # simple ordering violation, tracked separately.
+    ORDERING_TRIPLETS = [
+        ("nfem_lowest", "nfem_closing", "nfem_highest"),
+    ]
 
     for c in connectors:
         # One failing connector (e.g. a broken scraper) must not abort the whole
@@ -106,6 +117,19 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
             # for the same reason flagged/rejected validation rows are loud.
             print(f"[normalize] {c.name}: {conflicts} (indicator_id, obs_date) "
                   f"pair(s) had conflicting values, resolved last-write-wins")
+
+        for low_id, mid_id, high_id in ORDERING_TRIPLETS:
+            violations = validation.check_ordering_triplet(
+                clean, low_id=low_id, mid_id=mid_id, high_id=high_id,
+            )
+            if violations:
+                # Flag only -- never reject/alter. With three legs, an
+                # ordering violation doesn't say which one is wrong without
+                # checking the primary source for that date (CLAUDE.md hard
+                # rule #2).
+                print(f"[ordering] {c.name}: {len(violations)} date(s) break "
+                      f"{low_id} <= {mid_id} <= {high_id}, needs primary-source review")
+                all_ordering_issues.extend({"triplet": [low_id, mid_id, high_id], **v} for v in violations)
 
         # Plausibility validation on top of normalize()'s format/dedupe checks.
         if validate_mode == "off":
@@ -152,6 +176,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
         "rejected_by_validation": total_rejected,
         "flagged_detail": all_flagged,
         "rejected_detail": all_rejected,
+        "ordering_issues": all_ordering_issues,
         "per_source": per_source,
         "errors": errors,
         "write_errors": write_errors,
@@ -166,6 +191,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
         "validation_mode": validate_mode,
         "flagged": total_flagged,
         "rejected_by_validation": total_rejected,
+        "ordering_issues": len(all_ordering_issues),
         "per_source": per_source,
         "errors": errors,
         "write_errors": write_errors,
