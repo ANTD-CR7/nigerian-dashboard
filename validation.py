@@ -235,6 +235,47 @@ def check_against_source(value, other_source_value, *, tol_abs=None, tol_frac=0.
                   f"(diff {diff:g}) beyond tolerance")
 
 
+def check_ordering_triplet(rows, *, low_id, mid_id, high_id):
+    """Cross-series ordering check (audit #116/#117): three sibling
+    indicator_ids reported for the same obs_date (e.g. nfem_lowest/
+    nfem_closing/nfem_highest, or a currency's buying/central/selling) are
+    expected to satisfy low <= mid <= high on every date. `validate_batch`
+    can't catch this -- it checks one indicator_id's own history, never a
+    same-date relationship across different ids.
+
+    This never rejects or alters a row: with three legs, an ordering
+    violation doesn't say which leg is wrong without checking the primary
+    source for that specific date (CLAUDE.md hard rule #2 -- never correct
+    an economic figure from memory). It only flags the date for review.
+
+    `rows`: observation dicts that may include any of the three ids, mixed
+    with unrelated ids (as a connector's full batch would be) -- non-matching
+    rows are ignored. Returns a list of {"obs_date", low_id, mid_id, high_id}
+    dicts, one per violating date where all three legs are present.
+    """
+    by_date: dict = {}
+    for r in rows:
+        iid = str(r.get("indicator_id", ""))
+        if iid in (low_id, mid_id, high_id):
+            by_date.setdefault(str(r.get("obs_date", "")), {})[iid] = r.get("value")
+
+    violations = []
+    for obs_date, legs in sorted(by_date.items()):
+        if low_id not in legs or mid_id not in legs or high_id not in legs:
+            continue  # incomplete triplet for this date -- nothing to compare
+        try:
+            lo, mid, hi = float(legs[low_id]), float(legs[mid_id]), float(legs[high_id])
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(lo) and math.isfinite(mid) and math.isfinite(hi)):
+            continue
+        if not (lo <= mid <= hi):
+            violations.append({
+                "obs_date": obs_date, low_id: lo, mid_id: mid, high_id: hi,
+            })
+    return violations
+
+
 def validate_batch(rows, *, units=None, strict=False):
     """Validate a batch of observation dicts {indicator_id, obs_date, value,
     source}. Groups by indicator and feeds each indicator's own earlier values

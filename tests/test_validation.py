@@ -144,3 +144,58 @@ def test_staleness_unknown_frequency_is_unknown_not_fresh():
     result = validation.staleness(_dt.date(2020, 1, 1), "some new cadence", today=_dt.date(2025, 1, 1))
     assert result["stale"] is None
     assert result["grace_days"] is None
+
+
+# ── cross-series ordering (audit #116/#117) ──────────────────────────
+
+def _rows(*triples):
+    """triples of (indicator_id, obs_date, value) -> observation dicts."""
+    return [{"indicator_id": iid, "obs_date": d, "value": v} for iid, d, v in triples]
+
+
+def test_ordering_triplet_flags_a_violating_date():
+    rows = _rows(
+        ("nfem_lowest", "2025-01-16", 1500.0),
+        ("nfem_closing", "2025-01-16", 1513.0),  # above highest -- violates close <= high
+        ("nfem_highest", "2025-01-16", 1510.0),
+    )
+    violations = validation.check_ordering_triplet(
+        rows, low_id="nfem_lowest", mid_id="nfem_closing", high_id="nfem_highest",
+    )
+    assert len(violations) == 1
+    assert violations[0]["obs_date"] == "2025-01-16"
+    assert violations[0]["nfem_closing"] == 1513.0
+
+
+def test_ordering_triplet_accepts_a_valid_date():
+    rows = _rows(
+        ("nfem_lowest", "2025-02-11", 1500.0),
+        ("nfem_closing", "2025-02-11", 1505.0),
+        ("nfem_highest", "2025-02-11", 1510.0),
+    )
+    assert validation.check_ordering_triplet(
+        rows, low_id="nfem_lowest", mid_id="nfem_closing", high_id="nfem_highest",
+    ) == []
+
+
+def test_ordering_triplet_skips_incomplete_dates_without_crashing():
+    # Only two of the three legs present for this date -- nothing to compare.
+    rows = _rows(
+        ("nfem_lowest", "2025-03-01", 1500.0),
+        ("nfem_closing", "2025-03-01", 1600.0),
+    )
+    assert validation.check_ordering_triplet(
+        rows, low_id="nfem_lowest", mid_id="nfem_closing", high_id="nfem_highest",
+    ) == []
+
+
+def test_ordering_triplet_ignores_unrelated_indicator_ids_in_the_same_batch():
+    rows = _rows(
+        ("nfem_lowest", "2025-04-01", 1500.0),
+        ("nfem_closing", "2025-04-01", 1505.0),
+        ("nfem_highest", "2025-04-01", 1510.0),
+        ("mpr", "2025-04-01", 27.0),
+    )
+    assert validation.check_ordering_triplet(
+        rows, low_id="nfem_lowest", mid_id="nfem_closing", high_id="nfem_highest",
+    ) == []

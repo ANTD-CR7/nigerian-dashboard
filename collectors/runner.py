@@ -85,7 +85,23 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
     all_flagged = []
     all_rejected = []
     written = 0
+    all_ordering_issues = []
     units = {iid: meta.get("unit") for iid, meta in INDICATORS.items()}
+
+    # Audit #117/#116: a same-date cross-series relationship (low <= mid <=
+    # high) that validate_batch can't see, since it only checks one
+    # indicator_id's own history. The #116 currency triplets were initially
+    # suspected to be a parsing defect (power-of-10 errors) rather than a
+    # simple ordering issue -- investigated and ruled out: CBN's own raw API
+    # response already contains these magnitude errors verbatim (confirmed
+    # live, no comma/decimal corruption in this collector's parsing), so
+    # there's nothing to fix in cbn_exchange_rates.py. They're real,
+    # already-live data-quality issues this flags for review, same as NFEM.
+    _CCY_CODES = ("aed", "cfa", "chf", "cny", "dkk", "eur", "gbp", "jpy",
+                  "sar", "sdr", "usd", "waua", "zar")
+    ORDERING_TRIPLETS = [
+        ("nfem_lowest", "nfem_closing", "nfem_highest"),
+    ] + [(f"{ccy}_buying", f"{ccy}_central", f"{ccy}_selling") for ccy in _CCY_CODES]
 
     for c in connectors:
         # One failing connector (e.g. a broken scraper) must not abort the whole
@@ -106,6 +122,19 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
             # for the same reason flagged/rejected validation rows are loud.
             print(f"[normalize] {c.name}: {conflicts} (indicator_id, obs_date) "
                   f"pair(s) had conflicting values, resolved last-write-wins")
+
+        for low_id, mid_id, high_id in ORDERING_TRIPLETS:
+            violations = validation.check_ordering_triplet(
+                clean, low_id=low_id, mid_id=mid_id, high_id=high_id,
+            )
+            if violations:
+                # Flag only -- never reject/alter. With three legs, an
+                # ordering violation doesn't say which one is wrong without
+                # checking the primary source for that date (CLAUDE.md hard
+                # rule #2).
+                print(f"[ordering] {c.name}: {len(violations)} date(s) break "
+                      f"{low_id} <= {mid_id} <= {high_id}, needs primary-source review")
+                all_ordering_issues.extend({"triplet": [low_id, mid_id, high_id], **v} for v in violations)
 
         # Plausibility validation on top of normalize()'s format/dedupe checks.
         if validate_mode == "off":
@@ -152,6 +181,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
         "rejected_by_validation": total_rejected,
         "flagged_detail": all_flagged,
         "rejected_detail": all_rejected,
+        "ordering_issues": all_ordering_issues,
         "per_source": per_source,
         "errors": errors,
         "write_errors": write_errors,
@@ -166,6 +196,7 @@ def run(connectors=None, out_dir="data/collected", write_db=False, stamp=None, v
         "validation_mode": validate_mode,
         "flagged": total_flagged,
         "rejected_by_validation": total_rejected,
+        "ordering_issues": len(all_ordering_issues),
         "per_source": per_source,
         "errors": errors,
         "write_errors": write_errors,
