@@ -64,7 +64,7 @@
     <div class="page-breadcrumb"><a href="index.html">NPEDATA</a> / Economy / GDP</div>
     <h1>Gross Domestic Product</h1>
     <div class="page-hero-rule"></div>
-    <p>Quarterly real GDP growth rate and annual nominal GDP in USD billions — NBS &amp; World Bank · 2020–2024</p>
+    <p>Quarterly real GDP growth rate and annual nominal GDP in USD billions — NBS &amp; World Bank · <span id="gdp-hero-range">2020–present</span></p>
   </div>
 </section>
 <div class="last-updated" id="last-updated">Loading…</div>
@@ -74,7 +74,7 @@
     <div class="story-section reveal">
       <div class="story-block">
         <div class="story-block-label">What happened</div>
-        <p>Nigeria's economy contracted <strong>−6.10%</strong> in Q2 2020 — the COVID-19 shock and the deepest quarterly fall in the dataset. It returned to growth through 2021 and has stayed positive since, reaching <strong>3.97%</strong> by Q4 2024.</p>
+        <p id="gdp-story-recovery">Nigeria's economy contracted <strong>−6.10%</strong> in Q2 2020 — the COVID-19 shock and the deepest quarterly fall in the dataset. It returned to growth through 2021 and has stayed positive since, reaching <strong>3.97%</strong> by Q4 2024.</p>
       </div>
       <div class="story-block">
         <div class="story-block-label">Why it matters</div>
@@ -114,7 +114,7 @@
           <span class="takeaway-change" id="tk-gdp-change"></span>
           <span class="takeaway-meta" id="tk-gdp-meta">Loading…</span>
         </div>
-        <p class="takeaway-story"><strong>What this shows:</strong> Nigeria's quarterly real GDP growth. The economy fell <strong>−6.10%</strong> in the 2020 COVID shock, then climbed back to positive territory — seventeen straight quarters of growth (every quarter since Q4 2020) through Q4 2024.</p>
+        <p class="takeaway-story" id="gdp-takeaway-story"><strong>What this shows:</strong> Nigeria's quarterly real GDP growth. The economy fell <strong>−6.10%</strong> in the 2020 COVID shock, then climbed back to positive territory — seventeen straight quarters of growth (every quarter since Q4 2020) through Q4 2024.</p>
         <div class="takeaway-divider"></div>
       </div>
       <div class="chart-wrap">
@@ -122,7 +122,7 @@
         <canvas id="chart-growth" style="display:none" aria-label="Quarterly real GDP growth rate over time" role="img"></canvas>
       </div>
       <a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/gdp_growth" download>⬇ Download CSV</a>
-      <div class="source-note">Source: NBS Quarterly GDP Report · Real GDP at 2010 constant basic prices</div>
+      <div class="source-note">Source: NBS Quarterly GDP Report · Real GDP at 2010 constant basic prices through Q4 2024, 2019 constant basic prices from Q1 2025 (NBS rebased in 2025 — figures either side of that line aren't on the same base; see <a href="data_sources.html">Data Sources</a>)</div>
     </div>
     <div class="chart-card reveal">
       <div class="chart-card-title">Nominal GDP (USD Billions) — Annual</div>
@@ -204,6 +204,21 @@ async function load(start, end) {
   const [growth, usd] = await Promise.all([sb('gdp_growth', extra), sb('gdp_usd', extra)]);
   if (!growth.length || !usd.length) { document.getElementById('filter-status').textContent = 'No data in range'; return; }
   const latestGDP = growth[growth.length - 1];
+  // Audit #17: "reaching 3.97% by Q4 2024" and "through Q4 2024" were fixed
+  // snapshots that drift every time a new quarter lands (same shape as
+  // #37/#58/#60/#87). Recompute the deepest contraction, the latest value,
+  // and the positive-growth streak from the actual loaded series instead.
+  const minPoint = growth.reduce((a, b) => (b.value < a.value ? b : a), growth[0]);
+  let streak = 0;
+  for (let i = growth.length - 1; i >= 0 && growth[i].value >= 0; i--) streak++;
+  const streakStart = streak > 0 ? growth[growth.length - streak] : null;
+  document.getElementById('gdp-hero-range').textContent = `${fmtYear(growth[0].obs_date)}–${fmtYear(latestGDP.obs_date)}`;
+  document.getElementById('gdp-story-recovery').innerHTML =
+    `Nigeria's economy contracted <strong>${Number(minPoint.value).toFixed(2)}%</strong> in ${quarterLabel(minPoint.obs_date)} — the COVID-19 shock and the deepest quarterly fall in the dataset. ` +
+    `It returned to growth through 2021 and has stayed positive since, reaching <strong>${Number(latestGDP.value).toFixed(2)}%</strong> by ${quarterLabel(latestGDP.obs_date)}.`;
+  document.getElementById('gdp-takeaway-story').innerHTML =
+    `<strong>What this shows:</strong> Nigeria's quarterly real GDP growth. The economy fell <strong>${Number(minPoint.value).toFixed(2)}%</strong> in the 2020 COVID shock, then climbed back to positive territory` +
+    (streakStart ? ` — ${streak} straight quarter${streak === 1 ? '' : 's'} of growth (every quarter since ${quarterLabel(streakStart.obs_date)}) through ${quarterLabel(latestGDP.obs_date)}.` : '.');
   renderTakeaway('tk-gdp', {
     value: latestGDP.value,
     prev: growth.length > 1 ? growth[growth.length - 2].value : null,
