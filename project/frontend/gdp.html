@@ -121,7 +121,7 @@
         <div class="chart-loading" id="loading-growth">Loading…</div>
         <canvas id="chart-growth" style="display:none" aria-label="Quarterly real GDP growth rate over time" role="img"></canvas>
       </div>
-      <a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/gdp_growth" download>⬇ Download CSV</a>
+      <a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/gdp_growth" onclick="npeDownloadCsv(this.href);return false;">⬇ Download CSV</a>
       <div class="source-note">Source: NBS Quarterly GDP Report · Real GDP at 2010 constant basic prices</div>
     </div>
     <div class="chart-card reveal">
@@ -132,7 +132,7 @@
         <canvas id="chart-usd" style="display:none" aria-label="Annual nominal GDP in USD billions over time" role="img"></canvas>
       </div>
       <button class="btn-chart-reset" id="reset-usd">↺ Reset Zoom</button>
-      <a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/gdp_usd" download>⬇ Download CSV</a>
+      <a class="btn-download" href="https://npedata-api.onrender.com/api/v1/export/gdp_usd" onclick="npeDownloadCsv(this.href);return false;">⬇ Download CSV</a>
       <div class="source-note">Source: World Bank Open Data · NY.GDP.MKTP.CD</div>
     </div>
     <div class="chart-card reveal">

@@ -42,7 +42,13 @@ app = FastAPI(
     version="1.1.0",
 )
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
+# expose_headers (audit #123): the CSV export's Content-Disposition/Link
+# headers aren't in the CORS default-safelisted response headers, so
+# JS on a different origin (the dashboard) couldn't read the server's
+# real filename -- needed for the client-side blob-download fix below,
+# since a cross-origin <a download> is silently ignored by browsers.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"],
+                    expose_headers=["Content-Disposition", "Link"])
 
 
 # --- Optional API-key auth + per-IP rate limiting (opt-in via env) --------- #
