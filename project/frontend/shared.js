@@ -1075,6 +1075,30 @@ function npeCopy(text, doneMsg) {
 }
 function npePromptCopy(text) { window.prompt('Copy with Ctrl+C:', text); }
 
+/* npeDownloadCsv(url): forces a real download of a cross-origin CSV export.
+   Audit #123: the API lives on a different origin (npedata-api.onrender.com)
+   from the dashboard, and browsers silently ignore the `download` attribute
+   on a cross-origin <a href>, so clicking "Download CSV" just navigated to
+   the raw CSV text instead of saving a file. Fetching the body ourselves and
+   handing the browser a same-origin blob: URL makes `download` work again. */
+function npeDownloadCsv(url) {
+  fetch(url).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var cd = r.headers.get('Content-Disposition') || '';
+    var m = /filename="?([^";]+)"?/.exec(cd);
+    var filename = m ? m[1] : (url.split('/').pop().split('?')[0] + '.csv');
+    return r.blob().then(function (blob) { return { blob: blob, filename: filename }; });
+  }).then(function (res) {
+    var blobUrl = URL.createObjectURL(res.blob);
+    var a = document.createElement('a');
+    a.href = blobUrl; a.download = res.filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 1000);
+  }).catch(function (err) {
+    alert('Download failed (' + err.message + '). You can still view the data at:\n' + url);
+  });
+}
+
 /* attachChartTools(canvasId, {indicator, name, source})
    Adds ⤴ Share view · ⬇ PNG · ” Cite buttons beside the chart's controls. */
 function attachChartTools(canvasId, opts) {
